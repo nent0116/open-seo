@@ -86,11 +86,8 @@ export function prefetchUpgradeCheckout(planId: CheckoutPlanId) {
     .catch(() => undefined);
 }
 
-/** Revalidates the active organization and billing permission before checkout. */
-export async function openPlanCheckout(
-  planId: CheckoutPlanId,
-  redirectTo: string,
-) {
+/** Resolves checkout against the active server session on every click. */
+async function openPlanCheckout(planId: CheckoutPlanId, redirectTo: string) {
   // Let links still being made for other plans finish first: each one expires
   // the link made before it, so this plan's link has to be made, or kept, last.
   await checkoutQueue;
@@ -103,8 +100,7 @@ export async function openPlanCheckout(
     data: { planId },
     fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
   }).catch(() => undefined);
-  // A different tab can switch organizations while a prefetched URL stays fresh.
-  // Resolve the checkout against the active server session again on every click.
+  // Another tab can switch the active organization while a URL remains cached.
   window.location.assign(
     await createPlanCheckout({ data: { planId, redirectTo } }),
   );

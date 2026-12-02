@@ -1,9 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRightIcon } from "@phosphor-icons/react";
 import * as React from "react";
 import { toast } from "sonner";
-import { Button } from "@/client/components/ui/button";
-import { Switch } from "@/client/components/ui/switch";
+import { Btn, Switch } from "@/client/components/optic";
 import {
   updatePrivacyChoices,
   usePrivacyChoices,
@@ -63,26 +62,19 @@ export function AnalyticsOnboardingStep({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          OpenSEOの改善に協力する
-        </h1>
-        <p className="mt-3 text-sm text-muted-foreground">
+        <h1 className="o-ob-title">OpenSEOの改善に協力する</h1>
+        <p className="o-ob-lede">
           設定はいつでも変更できます。詳しくは以下をご確認ください：{" "}
-          <a
-            href={PRIVACY_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="text-foreground underline underline-offset-2"
-          >
+          <a href={PRIVACY_URL} target="_blank" rel="noreferrer">
             プライバシーポリシー
           </a>
           .
         </p>
       </div>
-      <div className="flex items-start justify-between gap-6">
+      <div className="o-ob-setting">
         <div>
-          <p className="text-sm">利用状況データ</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="o-ob-setting-label">利用状況データ</p>
+          <p className="o-ob-setting-desc">
             OpenSEOの改善のため、利用状況データとセッションリプレイを共有します。
           </p>
         </div>
@@ -92,10 +84,10 @@ export function AnalyticsOnboardingStep({
           aria-label="利用状況データを共有"
         />
       </div>
-      <div className="flex items-start justify-between gap-6">
+      <div className="o-ob-setting">
         <div>
-          <p className="text-sm">製品アップデート</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="o-ob-setting-label">製品アップデート</p>
+          <p className="o-ob-setting-desc">
             新機能や活用のヒントを不定期にメールでお届けします。いつでも配信を停止できます。
           </p>
         </div>
@@ -108,9 +100,8 @@ export function AnalyticsOnboardingStep({
       <WizardFooter
         onBack={onBack}
         continueAction={
-          <Button
-            type="button"
-            className="font-semibold"
+          <Btn
+            variant="primary"
             pending={save.isPending}
             onClick={() =>
               save.mutate({
@@ -120,8 +111,8 @@ export function AnalyticsOnboardingStep({
             }
           >
             続ける
-            <ArrowRight className="size-4" />
-          </Button>
+            <ArrowRightIcon aria-hidden />
+          </Btn>
         }
       />
     </div>

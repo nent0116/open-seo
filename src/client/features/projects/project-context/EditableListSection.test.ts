@@ -14,9 +14,9 @@ type Item = { id: string; label: string };
 it("keeps context list drafts in place while a save is pending", () => {
   const html = renderToStaticMarkup(
     createElement(EditableListSection<Item>, {
-      title: "Competitors",
+      title: "競合サイト",
       hint: "Competitor sites",
-      addLabel: "Add competitor",
+      addLabel: "競合を追加",
       emptyTitle: "No competitors",
       emptyDescription: "Add one",
       items: [{ id: "a", label: "alpha.com" }],
@@ -30,6 +30,6 @@ it("keeps context list drafts in place while a save is pending", () => {
   );
   const $ = load(html);
 
-  expect($("button:contains('Add competitor')").is(":disabled")).toBe(true);
+  expect($("button:contains('競合を追加')").is(":disabled")).toBe(true);
   expect($("button[aria-label='alpha.comを編集']").is(":disabled")).toBe(true);
 });

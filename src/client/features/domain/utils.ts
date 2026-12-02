@@ -61,25 +61,6 @@ export function getResearchInputPath(input: string): string {
   return parsed.ok ? parsed.target.path : "";
 }
 
-export function formatNumber(value: number | null | undefined) {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("ja-JP").format(value);
-}
-
-export function formatRounded(value: number | null | undefined) {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("ja-JP").format(Math.round(value));
-}
-
-export function formatMetric(
-  value: number | null | undefined,
-  hasData: boolean | undefined,
-) {
-  // The page's "Not enough data" banner explains the empty values.
-  if (!hasData) return "-";
-  return formatRounded(value);
-}
-
 type ExportTable = { headers: string[]; rows: (string | number | null)[][] };
 
 export function keywordsToTable(rows: KeywordRow[]): ExportTable {
@@ -109,17 +90,5 @@ export function pagesToTable(rows: PageRow[]): ExportTable {
   return {
     headers: ["ページ", "自然検索トラフィック", "キーワード数"],
     rows: rows.map((row) => [row.page, row.organicTraffic, row.keywords]),
-  };
-}
-
-/** Adapts the URL-driven domain sort to the shared `SortableHeader`. */
-export function domainSortColumn(
-  isActive: boolean,
-  order: SortOrder,
-  onClick: () => void,
-) {
-  return {
-    getIsSorted: () => (isActive ? order : false),
-    getToggleSortingHandler: () => onClick,
   };
 }

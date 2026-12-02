@@ -2,15 +2,15 @@ import type { CsvValue } from "@/client/lib/csv";
 import type { CategoryTab, LighthouseIssue } from "./types";
 
 const ISSUE_HEADERS = [
-  "カテゴリ",
+  "Category",
   "重要度",
   "スコア",
   "タイトル",
-  "表示値",
+  "Display Value",
   "説明",
-  "影響（ミリ秒）",
-  "影響（バイト）",
-  "影響項目数",
+  "Impact (ms)",
+  "Impact (bytes)",
+  "Affected Items",
 ];
 
 function issuesToRows(issues: LighthouseIssue[]): CsvValue[][] {
@@ -32,12 +32,8 @@ export function issuesToTable(issues: LighthouseIssue[]) {
 }
 
 export function categoryLabel(category: CategoryTab) {
-  const labels: Record<CategoryTab, string> = {
-    all: "すべて",
-    performance: "パフォーマンス",
-    accessibility: "アクセシビリティ",
-    "best-practices": "ベストプラクティス",
-    seo: "SEO",
-  };
-  return labels[category];
+  if (category === "best-practices") return "Best practices";
+  if (category === "all") return "すべて";
+  if (category === "seo") return "SEO";
+  return `${category.charAt(0).toUpperCase()}${category.slice(1)}`;
 }

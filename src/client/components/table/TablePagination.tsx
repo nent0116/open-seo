@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useEffect, type ReactNode } from "react";
 import { Button } from "@/client/components/ui/button";
 import {
@@ -108,17 +108,15 @@ export function TablePagination<TSize extends number>({
 
         <div className="flex items-center gap-2">
           <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-            {currentPage.toLocaleString("ja-JP")}ページ
-            {totalPages != null
-              ? ` / 全${totalPages.toLocaleString("ja-JP")}ページ`
-              : ""}
+            ページ {currentPage.toLocaleString()}
+            {totalPages != null ? ` of ${totalPages.toLocaleString()}` : ""}
           </span>
           <div className="flex items-center gap-1">
             {renderPageButton({
               page: currentPage - 1,
               disabled: !canGoPrev || isLoading,
               label: "前のページ",
-              children: <ChevronLeft />,
+              children: <CaretLeftIcon />,
               onPageChange,
             })}
             {isLastPage && loadMoreLabel != null ? (
@@ -129,14 +127,14 @@ export function TablePagination<TSize extends number>({
                 onClick={() => onPageChange(currentPage + 1)}
               >
                 {loadMoreLabel}
-                <ChevronRight data-icon="inline-end" />
+                <CaretRightIcon data-icon="inline-end" />
               </Button>
             ) : (
               renderPageButton({
                 page: currentPage + 1,
                 disabled: !canGoNext || isLoading,
                 label: "次のページ",
-                children: <ChevronRight />,
+                children: <CaretRightIcon />,
                 onPageChange,
               })
             )}
@@ -177,8 +175,8 @@ function formatRange(
   const start = pageRange?.start ?? (page - 1) * pageSize + 1;
   const pageEnd = pageRange?.end ?? start + pageSize - 1;
   if (totalCount == null) {
-    return `${start.toLocaleString("ja-JP")}～${pageEnd.toLocaleString("ja-JP")}件`;
+    return `${start.toLocaleString()}–${pageEnd.toLocaleString()}`;
   }
   const end = Math.min(totalCount, pageEnd);
-  return `${start.toLocaleString("ja-JP")}～${end.toLocaleString("ja-JP")}件 / 全${totalCount.toLocaleString("ja-JP")}件`;
+  return `${start.toLocaleString()}–${end.toLocaleString()} of ${totalCount.toLocaleString()}`;
 }

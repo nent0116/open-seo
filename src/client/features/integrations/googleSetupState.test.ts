@@ -111,7 +111,7 @@ it.each(["gsc", "ga4"] as const)(
   "does not automatically open property editing for a %s viewer",
   (surface) => {
     const html = renderSetup(surface, true, false, false);
-    expect(html).not.toContain("プロパティを選択…");
+    expect(html).not.toContain(">プロパティを選択</p>");
     expect(html).not.toContain("プロパティを保存");
     expect(html).toContain("Googleアカウントを管理");
   },
@@ -126,7 +126,7 @@ describe("onboarding connection actions", () => {
     expect(html).not.toContain("Googleとの連携状況を確認できませんでした。");
     expect(html.match(/保存して続ける/g)).toHaveLength(1);
     expect(html.match(/今はスキップ/g)).toHaveLength(1);
-    expect(html.match(/ 戻る<\/button>/g)).toHaveLength(1);
+    expect(html.match(/>戻る<\/button>/g)).toHaveLength(1);
   });
 
   it("keeps a saved connection usable after a failed refetch", () => {
@@ -143,8 +143,8 @@ describe("onboarding connection actions", () => {
       connectionError: "initial",
     });
     expect(html).toContain("Googleとの連携状況を確認できませんでした。");
-    expect(html).toContain("再試行");
-    expect(html).not.toContain("プロパティを選択");
+    expect(html).toContain(">Retry</button>");
+    expect(html).not.toContain(">プロパティを選択</p>");
     expect(html).toMatch(/disabled=""[^>]*>保存して続ける/);
   });
 });
@@ -165,7 +165,7 @@ describe("Search Console website setup guidance", () => {
       });
       expect(html).toContain("ウェブサイトが見つかりませんでした");
       expect(html).toContain("owner@example.com");
-      expect(html).not.toContain("プロパティを選択");
+      expect(html).not.toContain(">プロパティを選択</p>");
       expect(html).toContain("/blogs/google-search-console-setup");
       expect(html).toContain("更新");
       expect(html).toContain("別のGoogleアカウントを使用");

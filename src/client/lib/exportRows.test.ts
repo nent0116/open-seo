@@ -25,7 +25,7 @@ describe("exportRows", () => {
       await exportRows({
         format,
         feature: "test",
-        headers: ["Keyword"],
+        headers: ["キーワード"],
         rows: [],
         filename: "empty",
       });

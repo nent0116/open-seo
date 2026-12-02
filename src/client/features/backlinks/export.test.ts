@@ -74,41 +74,8 @@ describe("buildBacklinksTabExport", () => {
     });
 
     expect(content).toContain('"ドメイン","リンク元URL","リンク先URL"');
-    expect(content).not.toContain('"Ahrefs DR"');
     expect(content).toContain('"example.org"');
     expect(content).toContain('"noopener, noreferrer"');
-  });
-
-  it("includes an Ahrefs DR column when ratings are loaded", () => {
-    const content = buildTabCsv({
-      tab: "domains",
-      domainRatings: { "source.com": 71.5, "other.com": null },
-      rows: {
-        backlinks: [],
-        referringDomains: [makeReferringDomainRow()],
-        topPages: [],
-      },
-    });
-
-    expect(content).toContain('"ランク","Ahrefs DR","スパムスコア"');
-    expect(content).toContain('"71.5"');
-  });
-
-  it("keys backlink Ahrefs DR off the www-stripped source domain", () => {
-    const content = buildTabCsv({
-      tab: "backlinks",
-      domainRatings: { "example.org": 33 },
-      rows: {
-        backlinks: [makeBacklinkRow({ domainFrom: "www.example.org" })],
-        referringDomains: [],
-        topPages: [],
-      },
-    });
-
-    expect(content).toContain(
-      '"ドメインランク","Ahrefs DR","リンク元ページランク"',
-    );
-    expect(content).toContain('"33"');
   });
 
   it("builds referring domains csv", () => {

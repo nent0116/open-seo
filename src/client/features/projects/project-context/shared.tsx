@@ -1,13 +1,9 @@
-import { formatRelativeTime } from "@/client/lib/relative-time";
 import type { ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { updateProjectContext } from "@/serverFunctions/projectContext";
 import type { getProjectContext } from "@/serverFunctions/projectContext";
-import type {
-  ContextAuthor,
-  ProjectContextUpdate,
-} from "@/types/schemas/projectContext";
+import type { ProjectContextUpdate } from "@/types/schemas/projectContext";
 
 export type ProjectContextData = Awaited<ReturnType<typeof getProjectContext>>;
 export type ContextCompetitor = ProjectContextData["competitors"][number];
@@ -42,22 +38,6 @@ export function useContextUpdate(projectId: string) {
     // the page back onto the server's state.
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
-}
-
-const AUTHOR_LABELS: Record<ContextAuthor, string> = {
-  user: "あなた",
-  sam: "SAM",
-  mcp: "AIクライアント",
-};
-
-export function Provenance({ by, at }: { by: ContextAuthor; at?: string }) {
-  return (
-    <span className="text-xs text-muted-foreground">
-      {at
-        ? `${AUTHOR_LABELS[by]}が更新・${formatRelativeTime(at)}`
-        : `${AUTHOR_LABELS[by]}が追加`}
-    </span>
-  );
 }
 
 export const listClass =

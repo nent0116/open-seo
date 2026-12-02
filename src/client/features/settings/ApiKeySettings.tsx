@@ -1,37 +1,28 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { QueryState } from "@/client/components/QueryState";
-import { Trash2 } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  KeyIcon,
+  PlusIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 import { revalidateLogic } from "@tanstack/react-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ConfirmDialog } from "@/client/components/ConfirmDialog";
-import { SectionHeader } from "@/client/components/PageHeader";
+import {
+  Btn,
+  ConfirmAction,
+  CopyButton,
+  DataGrid,
+  GlassDialog,
+  type GridColumn,
+  SectionMessage,
+} from "@/client/components/optic";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { Button } from "@/client/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/client/components/ui/dialog";
-import { RowActionsMenu } from "@/client/components/RowActionsMenu";
-import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCard,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/client/components/ui/table";
-import { CopyButton } from "@/client/components/CopyButton";
 import { useOrganizations } from "@/client/features/settings/useOrganizations";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { authClient } from "@/lib/auth-client";
+import { GhostRows, LoadError, Section } from "./optic/layout";
 
 // Better Auth rejects longer names with INVALID_NAME_LENGTH.
 const MAX_KEY_NAME_LENGTH = 32;
@@ -136,173 +127,186 @@ export function ApiKeySettings() {
     form.reset();
   };
 
-  return (
-    <section className="space-y-3">
-      <SectionHeader title="APIキー" />
-      <div className="flex items-start justify-between gap-6">
-        <div>
-          <p className="text-sm">OAuthを利用できないMCPクライアントを認証</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            通常のログイン手順を利用できないHermesなどのリモートエージェントで使用します。
-          </p>
-          <p className="mt-1 text-sm">
-            <a
-              className="text-primary underline-offset-4 hover:underline"
-              href="https://openseo.so/docs/mcp"
-              target="_blank"
-              rel="noreferrer"
-            >
-              セットアップガイド
-            </a>
-          </p>
-        </div>
-        <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-          APIキーを作成
-        </Button>
-      </div>
+  type ApiKey = NonNullable<typeof apiKeysQuery.data>[number];
+  const columns: GridColumn<ApiKey>[] = [
+    {
+      id: "name",
+      header: "名前",
+      width: "minmax(160px, 1fr)",
+      cell: (key) => (
+        <span className="o-ws-strong">{key.name || "名前のないキー"}</span>
+      ),
+    },
+    {
+      id: "key",
+      header: "Key",
+      width: "120px",
+      cell: (key) => (
+        <span className="o-ws-mono o-ws-muted" data-ph-mask>
+          {key.start || "oseo_"}…
+        </span>
+      ),
+    },
+    ...(showOrganization
+      ? [
+          {
+            id: "organization",
+            header: "組織",
+            width: "minmax(120px, 0.8fr)",
+            hideBelow: 640,
+            cell: (key: ApiKey) => (
+              <span className="o-ws-muted">
+                {organizationName(key.organizationId) ?? "—"}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    {
+      id: "created",
+      header: "Created",
+      width: "110px",
+      hideBelow: 560,
+      cell: (key) => (
+        <span className="o-ws-muted">{key.createdAt.toLocaleDateString()}</span>
+      ),
+    },
+    {
+      id: "lastUsed",
+      header: "Last used",
+      width: "110px",
+      cell: (key) => (
+        <span className="o-ws-muted">
+          {key.lastRequest ? key.lastRequest.toLocaleDateString() : "Never"}
+        </span>
+      ),
+    },
+  ];
 
-      <QueryState
-        query={apiKeysQuery}
-        errorFallback="APIキーを読み込めませんでした。"
-      >
-        {(apiKeys) =>
-          apiKeys.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              APIキーはまだありません。
-            </p>
-          ) : (
-            <TableCard>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>名前</TableHead>
-                    <TableHead>キー</TableHead>
-                    {showOrganization ? (
-                      <TableHead>Organization</TableHead>
-                    ) : null}
-                    <TableHead>作成日時</TableHead>
-                    <TableHead>最終使用日時</TableHead>
-                    <TableHead className="w-10" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {apiKeys.map((key) => (
-                    <TableRow key={key.id}>
-                      <TableCell className="max-w-[220px] truncate font-medium">
-                        {key.name || "名前のないキー"}
-                      </TableCell>
-                      <TableCell
-                        className="font-mono text-xs text-muted-foreground"
-                        data-ph-mask
-                      >
-                        {key.start || "oseo_"}…
-                      </TableCell>
-                      {showOrganization ? (
-                        <TableCell className="text-xs text-muted-foreground">
-                          {organizationName(key.organizationId) ?? "—"}
-                        </TableCell>
-                      ) : null}
-                      <TableCell className="text-xs text-muted-foreground">
-                        {key.createdAt.toLocaleDateString("ja-JP")}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {key.lastRequest
-                          ? key.lastRequest.toLocaleDateString("ja-JP")
-                          : "未使用"}
-                      </TableCell>
-                      <TableCell>
-                        <RowActionsMenu
-                          label={`${key.name || "APIキー"}の操作`}
-                        >
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onClick={() =>
-                              setRevoking({
-                                id: key.id,
-                                name: key.name || "名前のないキー",
-                              })
-                            }
-                          >
-                            <Trash2 />
-                            キーを無効化
-                          </DropdownMenuItem>
-                        </RowActionsMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </TableCard>
-          )
-        }
-      </QueryState>
+  return (
+    <Section
+      title="APIキー"
+      count={apiKeysQuery.data?.length || undefined}
+      description={
+        <>
+          For MCP clients where signing in with OAuth doesn&rsquo;t work, like
+          remote agents such as Hermes.{" "}
+          <a
+            className="o-ws-link"
+            href="https://openseo.so/docs/mcp"
+            target="_blank"
+            rel="noreferrer"
+          >
+            セットアップガイド
+            <ArrowUpRightIcon aria-hidden />
+          </a>
+        </>
+      }
+      actions={
+        <Btn
+          size="sm"
+          icon={<PlusIcon aria-hidden />}
+          onClick={() => setIsCreateOpen(true)}
+        >
+          APIキーを作成
+        </Btn>
+      }
+      flush
+    >
+      {apiKeysQuery.isPending ? (
+        <GhostRows rows={2} label="Loading API keys" />
+      ) : apiKeysQuery.data === undefined ? (
+        <LoadError
+          error={apiKeysQuery.error}
+          fallback="APIキーを読み込めませんでした。"
+          onRetry={() => void apiKeysQuery.refetch()}
+          retrying={apiKeysQuery.isFetching}
+        />
+      ) : apiKeysQuery.data.length === 0 ? (
+        <SectionMessage compact icon={KeyIcon} title="No API keys yet" />
+      ) : (
+        <DataGrid
+          label="APIキー"
+          columns={columns}
+          rows={apiKeysQuery.data}
+          getRowId={(key) => key.id}
+          actionsWidth="48px"
+          rowActions={(key) => (
+            <button
+              type="button"
+              className="o-btn o-btn-quiet o-sm o-icon-btn o-ws-quiet-danger"
+              aria-label={`Revoke ${key.name || "API key"}`}
+              title="Revoke"
+              onClick={() =>
+                setRevoking({ id: key.id, name: key.name || "名前のないキー" })
+              }
+            >
+              <TrashIcon aria-hidden />
+            </button>
+          )}
+        />
+      )}
 
       {revoking ? (
-        <ConfirmDialog
-          title={`「${revoking.name}」を無効化しますか？`}
+        <ConfirmAction
+          title={`Revoke “${revoking.name}”?`}
           confirmLabel="キーを無効化"
-          destructive
           pending={revokeMutation.isPending}
           onClose={() => setRevoking(null)}
           onConfirm={() => revokeMutation.mutate(revoking.id)}
         >
           このキーを使用しているクライアントは動作しなくなります。
-        </ConfirmDialog>
+        </ConfirmAction>
       ) : null}
 
-      <Dialog
-        open={isCreateOpen}
-        // The key is shown once, so only Done closes the reveal step. Escape
-        // and an outside click close the name step.
-        onOpenChange={(open) => {
-          if (!open && createdKey == null) closeCreateModal();
-        }}
-      >
-        <DialogContent
-          showCloseButton={false}
-          // A minmax(0, 1fr) track, so the long key scrolls in its box and does
-          // not push the Copy and Done buttons out of the dialog.
-          className="grid-cols-1 sm:max-w-md"
-        >
-          {createdKey ? (
-            <>
-              <DialogHeader>
-                <DialogTitle>新しいAPIキーをコピー</DialogTitle>
-                <DialogDescription>
-                  このキーは再表示されません。MCPサーバーURL（
-                  <span className="font-mono text-xs break-all">{mcpUrl}</span>
-                  ）へのリクエストで、
-                  <span className="font-mono text-xs">
-                    Authorization: Bearer
-                  </span>
-                  形式の認証情報として送信してください。
-                </DialogDescription>
-              </DialogHeader>
-              <div className="flex items-center gap-2">
-                <code
-                  className="min-w-0 flex-1 overflow-x-auto rounded bg-muted px-2.5 py-2 font-mono text-xs"
-                  data-ph-mask
-                >
-                  {createdKey}
-                </code>
-                <CopyButton
-                  value={createdKey}
-                  successMessage="APIキーをコピーしました"
-                  label="APIキーをコピー"
-                  variant="ghost"
-                  size="icon-sm"
-                />
-              </div>
-              <DialogFooter>
-                <Button onClick={closeCreateModal}>完了</Button>
-              </DialogFooter>
-            </>
-          ) : (
+      {isCreateOpen ? (
+        createdKey ? (
+          <GlassDialog
+            title="Copy your new API key"
+            // The key is shown once, so only Done closes the reveal step.
+            busy
+            onClose={closeCreateModal}
+            description={
+              <>
+                It won&rsquo;t be shown again. Send it as{" "}
+                <code>Authorization: Bearer</code> to{" "}
+                <code className="o-ws-break">{mcpUrl}</code>
+                形式の認証情報として送信してください。
+              </>
+            }
+          >
+            <div className="o-ws-cmd">
+              <pre data-ph-mask>
+                <code>{createdKey}</code>
+              </pre>
+              <CopyButton
+                value={createdKey}
+                successMessage="APIキーをコピーしました"
+                label="APIキーをコピー"
+                variant="quiet"
+                iconOnly
+              />
+            </div>
+            <div className="o-dialog-actions">
+              <Btn variant="primary" onClick={closeCreateModal}>
+                完了
+              </Btn>
+            </div>
+          </GlassDialog>
+        ) : (
+          <GlassDialog
+            title="Create API key"
+            description={
+              showOrganization
+                ? `This key works in ${activeOrganizationName}.`
+                : undefined
+            }
+            onClose={closeCreateModal}
+            busy={createMutation.isPending}
+            size="sm"
+          >
             <form.AppForm>
-              <form.Form className="grid gap-4">
-                <DialogHeader>
-                  <DialogTitle>APIキーを作成</DialogTitle>
-                </DialogHeader>
+              <form.Form>
                 <form.AppField name="name">
                   {(field) => (
                     <field.TextField
@@ -314,23 +318,27 @@ export function ApiKeySettings() {
                     />
                   )}
                 </form.AppField>
-                {showOrganization ? (
-                  <p className="text-sm text-muted-foreground">
-                    This key works in {activeOrganizationName}
-                    形式の認証情報として送信してください。
-                  </p>
-                ) : null}
-                <DialogFooter>
-                  <Button variant="ghost" onClick={closeCreateModal}>
+                <div className="o-dialog-actions">
+                  <Btn variant="quiet" onClick={closeCreateModal}>
                     キャンセル
-                  </Button>
-                  <form.SubmitButton>作成</form.SubmitButton>
-                </DialogFooter>
+                  </Btn>
+                  <form.Subscribe selector={(state) => state.isSubmitting}>
+                    {(isSubmitting) => (
+                      <Btn
+                        type="submit"
+                        variant="primary"
+                        pending={isSubmitting}
+                      >
+                        作成
+                      </Btn>
+                    )}
+                  </form.Subscribe>
+                </div>
               </form.Form>
             </form.AppForm>
-          )}
-        </DialogContent>
-      </Dialog>
-    </section>
+          </GlassDialog>
+        )
+      ) : null}
+    </Section>
   );
 }

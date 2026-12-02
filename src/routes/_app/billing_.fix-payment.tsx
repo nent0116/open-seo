@@ -14,10 +14,15 @@ import {
 } from "@/client/features/billing/billingAccountQuery";
 import { createBillingPortalSession } from "@/serverFunctions/billing";
 import { BILLING_ROUTE } from "@/shared/billing";
-import { QueryError } from "@/client/components/QueryState";
-import { SkeletonPage } from "@/client/components/SkeletonPresets";
-import { Spinner } from "@/client/components/Spinner";
-import { Button } from "@/client/components/ui/button";
+import { Btn, Spinner } from "@/client/components/optic";
+import {
+  GhostRows,
+  LoadError,
+  Note,
+  Row,
+  Section,
+  WorkspacePage,
+} from "@/client/features/settings/optic/layout";
 import { pageHead } from "@/client/lib/pageHead";
 
 const SUPPORT_EMAIL = "support@openseo.so";
@@ -31,7 +36,7 @@ const CHECKING_POLL_MS = 1000;
 // one problem, one fix. The Stripe portal both saves the new card as the
 // default and lets the customer pay the open invoice, so it is the only action.
 export const Route = createFileRoute("/_app/billing_/fix-payment")({
-  head: () => pageHead("Billing"),
+  head: () => pageHead("請求・利用状況"),
   // The loader fills the module-scoped query client, so keep it out of server
   // requests: one worker isolate must not cache another account's billing.
   ssr: false,
@@ -133,18 +138,24 @@ function FixPaymentPage() {
   }
 
   if (accountQuery.isPending) {
-    return <SkeletonPage />;
+    return (
+      <Page title="お支払い方法を修正">
+        <Section title="Payment">
+          <GhostRows rows={1} label="Loading your billing details" />
+        </Section>
+      </Page>
+    );
   }
 
   // A failed refetch keeps the loaded page; only a failed first read stops.
   if (!isLoaded) {
     return (
       <Page title="請求機能を利用できません">
-        <QueryError
-          cause={accountQuery.error}
+        <LoadError
+          error={accountQuery.error}
           fallback="現在、請求情報を読み込めません。もう一度お試しください。"
           onRetry={() => void accountQuery.refetch()}
-          isRetrying={accountQuery.isFetching}
+          retrying={accountQuery.isFetching}
         />
       </Page>
     );
@@ -152,11 +163,13 @@ function FixPaymentPage() {
 
   if (isChecking) {
     return (
-      <Page title="お支払い状況を確認しています…">
-        <Spinner />
-        <p className="text-sm text-muted-foreground">
-          更新したカードでStripeが決済を再試行しています。通常は数秒で完了します。
-        </p>
+      <Page
+        title="お支払い状況を確認しています…"
+        description="Stripe is retrying the charge with your updated card. This usually takes a few seconds."
+      >
+        <div className="o-ws-checking">
+          <Spinner label="Waiting for Stripe" />
+        </div>
       </Page>
     );
   }
@@ -166,78 +179,72 @@ function FixPaymentPage() {
       <Page
         title={returned ? "お支払いが完了しました" : "お支払い状況は正常です"}
       >
-        <p className="text-sm text-muted-foreground">
+        <Note tone="ok">
           {returned
             ? "お支払いが完了し、サブスクリプションが再開されました。"
             : "未払いの請求はありません。"}{" "}
-          <Link
-            to={BILLING_ROUTE}
-            className="font-medium text-primary underline-offset-4 hover:underline"
-          >
-            請求・利用状況へ戻る
-          </Link>
-        </p>
+          <Link to={BILLING_ROUTE}>請求・利用状況へ戻る</Link>
+        </Note>
       </Page>
     );
   }
 
   if (!canManageBilling) {
     return (
-      <Page title="お支払い方法を修正">
-        <p className="text-sm text-muted-foreground">
-          この組織の決済を完了できませんでした。カードを更新できるのは組織の所有者だけです。所有者にこのページを開くよう依頼してください。
-        </p>
-      </Page>
+      <Page
+        title="お支払い方法を修正"
+        description="A payment for this organization didn’t go through. Only the organization owner can update the card, so please ask them to visit this page."
+      />
     );
   }
 
   return (
     <Page
       title={returned ? "未払いの表示が続いています" : "お支払い方法を修正"}
-    >
-      <p className="text-sm text-muted-foreground">
-        {returned
+      description={
+        returned
           ? "サブスクリプションはまだ支払期限超過と表示されています。Stripeによる再決済には数分かかる場合があります。新しいカードを追加しても請求書がポータルで未払いの場合は、ポータルから直接お支払いください。"
-          : "前回のお支払いを処理できませんでした。カードの有効期限切れや、金融機関による決済拒否が主な原因です。機能はまだ停止されていません。"}
-      </p>
-
-      <div className="rounded-lg border border-border bg-card p-4">
-        <p className="text-sm font-semibold">お支払い方法を更新</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          請求ポータルで有効なカードを追加してください。今後の更新時の既定カードとなり、未払い請求も同じ画面で支払えます。
-        </p>
-        <Button
-          size="sm"
-          className="mt-3"
-          pending={isOpeningPortal}
-          onClick={() => void openPortal()}
+          : "前回のお支払いを処理できませんでした。カードの有効期限切れや、金融機関による決済拒否が主な原因です。機能はまだ停止されていません。"
+      }
+    >
+      <Section title="Payment method">
+        <Row
+          label="Card on file"
+          description="Add a working card in the billing portal. It becomes your default for future renewals, and the open invoice can be paid on the same screen."
         >
-          {isOpeningPortal ? "Stripeを開いています…" : "請求ポータルを開く"}
-        </Button>
-      </div>
-
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
+          <Btn
+            variant="primary"
+            pending={isOpeningPortal}
+            onClick={() => void openPortal()}
+          >
+            {isOpeningPortal ? "Opening Stripe…" : "請求ポータルを開く"}
+          </Btn>
+        </Row>
+        {error ? (
+          <div className="o-ws-row-note">
+            <Note tone="bad">{error}</Note>
+          </div>
+        ) : null}
+      </Section>
     </Page>
   );
 }
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children?: ReactNode;
+}) {
   return (
-    <div className="mx-auto box-content max-w-7xl space-y-5 px-4 py-4 pb-24 md:px-6 md:py-6 md:pb-8">
-      <div>
-        <p className="text-sm font-medium text-muted-foreground">
-          請求・利用状況
-        </p>
-        <h1 className="mt-1 text-2xl font-bold tracking-tight">{title}</h1>
-      </div>
+    <WorkspacePage title={title} description={description}>
       {children}
-      <p className="text-xs text-muted-foreground">
-        問題がある場合はメールでお問い合わせください：{SUPPORT_EMAIL}。
+      <p className="o-ws-page-foot">
+        問題がある場合はメールでお問い合わせください： {SUPPORT_EMAIL}.
       </p>
-    </div>
+    </WorkspacePage>
   );
 }

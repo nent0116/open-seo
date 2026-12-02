@@ -11,53 +11,54 @@ import {
  * they get support; a self-hoster runs the server and can.
  */
 export const UNEXPECTED_ERROR_MESSAGE = isHostedClientAuthMode()
-  ? "サーバー側でエラーが発生しました。もう一度お試しいただき、解消しない場合はサポートにお問い合わせください。"
-  : "予期しないエラーが発生しました。もう一度お試しいただくか、サーバーログで詳細を確認してください。";
+  ? "Something went wrong on our end. Please try again, and contact support if it keeps happening."
+  : "Something went wrong. Please try again, or check the server logs for details.";
 
 const STANDARD_MESSAGES: Record<ErrorCode, string> = {
-  UNAUTHENTICATED: "ログインしてから、もう一度お試しください。",
+  UNAUTHENTICATED: "Please sign in and try again.",
   AUTH_CONFIG_MISSING: isEveryAppClientAuthMode()
-    ? "Every Appゲートウェイに接続できません。管理者はpnpm everyapp statusで設定を確認してください。"
-    : "OpenSEOの認証が設定されていません。READMEの手順に従ってCloudflare Accessを設定してください。",
-  PAYMENT_METHOD_REQUIRED:
-    "登録済みカードへの請求に失敗しました。請求ポータルでカードを追加または更新し、もう一度お試しください。",
-  PAYMENT_ACTION_REQUIRED:
-    "銀行側で処理または確認が必要です。少し待って残高を確認してください。反映されない場合は「クレジットを購入」からチャージしてから、自動チャージを有効にしてください。",
+    ? "OpenSEO can't reach your Every App gateway for this right now. An owner or admin can check its setup with pnpm everyapp status."
+    : "OpenSEO auth is not configured. Follow the README setup steps for Cloudflare Access.",
   PAYMENT_REQUIRED:
     "OpenSEOを利用するには、有効なホスト版サブスクリプションが必要です。",
   INSUFFICIENT_CREDITS:
-    "クレジットが不足しています。続行するにはクレジットを追加するか、プランをアップグレードしてください。",
+    "You don't have enough credits for this. Upgrade your plan or buy more credits to keep going.",
+  PAYMENT_METHOD_REQUIRED:
+    "We couldn't charge a card on file. Add or update your card in the billing portal, then try again.",
+  PAYMENT_ACTION_REQUIRED:
+    "Your bank needs more time or a confirmation for this charge. Check your balance in a minute; if nothing arrived, buy your first top-up with the Buy credits button, then turn on auto-reload.",
   AUDIT_RENDERING_UNAVAILABLE: isEveryAppClientAuthMode()
     ? GATEWAY_RENDERING_NOT_SET_UP_MESSAGE
-    : "この環境ではJavaScriptレンダリングが設定されていません。管理者に設定を依頼してください。",
-  FORBIDDEN: "このリソースへのアクセス権がありません。",
-  NOT_FOUND: "指定されたリソースが見つかりませんでした。",
+    : "JavaScript rendering is not configured on this deployment. Ask your administrator to enable a renderer.",
+  FORBIDDEN: "You do not have access to this resource.",
+  NOT_FOUND: "The requested resource was not found.",
   AUDIT_CAPACITY_REACHED:
-    "アカウントで同時に保存できる監査数の上限に達しました。新しい監査を始めるには、プロジェクトから古い監査を削除してください。",
-  AUDIT_PAGE_LIMIT_EXCEEDED: `無料プランの監査は${FREE_MAX_AUDIT_PAGES}ページまでです。より大規模な監査を実行するにはアップグレードしてください。`,
+    "You've reached audit capacity for your account. Delete old audits from your projects to start a new one.",
+  AUDIT_PAGE_LIMIT_EXCEEDED: `Free plan audits are limited to ${FREE_MAX_AUDIT_PAGES} pages. Upgrade to run larger audits.`,
   AUDIT_ALREADY_RUNNING:
-    "同時に実行できる監査数の上限に達しました。いずれかの完了を待つか、削除してから新しい監査を開始してください。",
-  VALIDATION_ERROR: "入力内容を確認して、もう一度お試しください。",
+    "You've reached the limit of audits running at once. Wait for one to finish or delete it before starting another.",
+  VALIDATION_ERROR: "Please check your input and try again.",
   UNKNOWN_LOCATION:
-    "指定された市区町村または地域が見つかりませんでした。一覧から選択するか、入力を消して国全体を検索してください。",
-  CRAWL_TARGET_BLOCKED:
-    "このクロール対象はセキュリティポリシーによりブロックされています。",
+    "We couldn't find that city, county, or region. Pick a location from the list, or clear the field to search the whole country.",
+  CRAWL_TARGET_BLOCKED: "This crawl target is blocked by security policy.",
   BACKLINKS_BILLING_ISSUE:
-    "連携中のDataForSEOアカウントで、請求または残高の問題が発生しています。",
+    "The connected DataForSEO account has a billing or balance issue.",
   AI_SEARCH_BILLING_ISSUE:
-    "連携中のDataForSEOアカウントで、請求または残高の問題が発生しています。",
+    "The connected DataForSEO account has a billing or balance issue.",
   AI_VISIBILITY_ERROR:
-    "AI検索での表示状況を確認できませんでした。追跡設定を確認し、もう一度お試しください。",
+    "The AI visibility request could not be completed. Review the tracking settings and try again.",
   DATAFORSEO_AUTH_FAILED: isEveryAppClientAuthMode()
-    ? "Every AppゲートウェイのDataForSEO APIキーが未設定、または拒否されました。管理者はpnpm everyapp secret set DATAFORSEO_API_KEYで設定してください。"
-    : "DataForSEOがAPIキーを拒否しました。DATAFORSEO_API_KEYにDataForSEOの「ログイン名:パスワード」をBase64エンコードした値が設定されているか、アカウントの認証とAPIの利用権限が有効か確認してください。",
-  DATAFORSEO_USAGE_LIMIT_EXCEEDED:
-    "DataForSEOの安全上限に達したため、API呼び出しを停止しました。設定画面で利用状況と上限を確認してください。",
+    ? "DataForSEO isn't set up on your Every App gateway yet, or rejected the key it holds. An owner or admin sets it with pnpm everyapp secret set DATAFORSEO_API_KEY, or TREG_API_TOKEN to use treg instead."
+    : "DataForSEO rejected the credentials. Check that DATAFORSEO_API_KEY is the base64 of your DataForSEO login:password, and that the DataForSEO account is verified and has API access. If you use TREG_API_TOKEN instead, check the token and its balance at treg.to.",
   RATE_LIMITED:
     "リクエストが多すぎます。時間をおいて、もう一度お試しください。",
   UPSTREAM_UNAVAILABLE:
-    "データ提供元を一時的に利用できません。時間をおいて再試行してください。",
-  CONFLICT: "このリクエストは既存のデータと競合しています。",
+    "The data provider is temporarily unavailable. Please retry in a moment.",
+  SUBREQUEST_LIMIT:
+    "Cloudflare stopped this at its limit on requests per run. On Workers Paid, redeploy OpenSEO to raise it.",
+  CONFLICT: "This request conflicts with existing data.",
+  DATAFORSEO_USAGE_LIMIT_EXCEEDED:
+    "DataForSEOの利用上限に達しました。設定を確認してから、もう一度お試しください。",
   INTERNAL_ERROR: UNEXPECTED_ERROR_MESSAGE,
 };
 

@@ -1,12 +1,13 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
+import { cn } from "cn";
+import { Btn, btnClass } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthPageShell,
   authRedirectSearchSchema,
 } from "@/client/features/auth/AuthPage";
+import { Note } from "@/client/features/settings/optic/layout";
 import { passwordSchema } from "@/client/features/auth/passwordSchema";
 import { getFormError } from "@/client/lib/forms";
 import { authClient } from "@/lib/auth-client";
@@ -31,7 +32,7 @@ const resetPasswordSearchSchema = authRedirectSearchSchema.extend({
 });
 
 export const Route = createFileRoute("/reset-password")({
-  head: () => pageHead("Reset password"),
+  head: () => pageHead("パスワードを再設定"),
   validateSearch: resetPasswordSearchSchema,
   component: ResetPasswordPage,
 });
@@ -116,9 +117,9 @@ function ResetPasswordPage() {
           formApi.setErrorMap({
             onSubmit: {
               form:
-                result.error.code === "INVALID_TOKEN"
-                  ? "この再設定リンクは無効です。新しいリンクをリクエストして、もう一度お試しください。"
-                  : "パスワードを更新できませんでした。もう一度お試しください。",
+                result.error.code === "INVALID_TOKEN" || !result.error.message
+                  ? "This reset link is no longer valid. Request a new one and try again."
+                  : result.error.message,
               fields: {},
             },
           });
@@ -127,7 +128,7 @@ function ResetPasswordPage() {
       } catch {
         formApi.setErrorMap({
           onSubmit: {
-            form: "現在パスワードを更新できません。もう一度お試しください。",
+            form: "We couldn't update your password right now. Please try again.",
             fields: {},
           },
         });
@@ -159,11 +160,11 @@ function ResetPasswordPage() {
               helperText={pageCopy.helperText}
               footer={
                 isComplete ? undefined : (
-                  <p className="text-sm">
+                  <p>
                     <Link
                       to="/sign-in"
                       search={getSignInSearch(redirectTo)}
-                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      className="o-auth-link o-auth-link-quiet"
                     >
                       ログイン
                     </Link>
@@ -172,30 +173,21 @@ function ResetPasswordPage() {
               }
             >
               {!isHostedMode ? null : isComplete ? (
-                <Button
-                  nativeButton={false}
-                  variant="secondary"
-                  className="w-full"
-                  render={
-                    <Link to="/sign-in" search={getSignInSearch(redirectTo)} />
-                  }
+                <Link
+                  to="/sign-in"
+                  search={getSignInSearch(redirectTo)}
+                  className={cn(btnClass("secondary", "lg"), "w-full")}
                 >
                   ログインへ進む
-                </Button>
+                </Link>
               ) : routeError || !token ? (
-                <Button
-                  nativeButton={false}
-                  variant="secondary"
-                  className="w-full"
-                  render={
-                    <Link
-                      to="/forgot-password"
-                      search={getSignInSearch(redirectTo)}
-                    />
-                  }
+                <Link
+                  to="/forgot-password"
+                  search={getSignInSearch(redirectTo)}
+                  className={cn(btnClass("secondary", "lg"), "w-full")}
                 >
                   新しい再設定リンクを送信
-                </Button>
+                </Link>
               ) : (
                 <form.AppForm>
                   <form.Form className="space-y-4">
@@ -223,18 +215,16 @@ function ResetPasswordPage() {
                     </form.AppField>
 
                     {errorMessage ? (
-                      <Alert variant="destructive">
-                        <AlertDescription>{errorMessage}</AlertDescription>
-                      </Alert>
+                      <Note tone="bad">{errorMessage}</Note>
                     ) : null}
-                    <Button
+                    <Btn
                       type="submit"
-                      variant="secondary"
+                      size="lg"
                       className="w-full"
                       pending={isSubmitting}
                     >
                       {isSubmitting ? "更新しています…" : "パスワードを更新"}
-                    </Button>
+                    </Btn>
                   </form.Form>
                 </form.AppForm>
               )}

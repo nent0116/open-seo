@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
+import { ArrowClockwiseIcon } from "@phosphor-icons/react";
 import { QueryState } from "@/client/components/QueryState";
 import { SectionHeader } from "@/client/components/PageHeader";
 import { Button } from "@/client/components/ui/button";
@@ -37,7 +37,7 @@ export function DataforseoUsageSettings() {
             disabled={query.isFetching}
             onClick={() => void query.refetch()}
           >
-            <RefreshCw
+            <ArrowClockwiseIcon
               data-icon="inline-start"
               className={query.isFetching ? "animate-spin" : undefined}
             />

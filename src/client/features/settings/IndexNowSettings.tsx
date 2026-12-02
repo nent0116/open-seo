@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
-import { ChevronRight, CircleCheck, CircleX, Download } from "lucide-react";
+import { useId } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  CaretRightIcon,
+  CheckCircleIcon,
+  XCircleIcon,
+  DownloadSimpleIcon,
+  ArrowClockwiseIcon,
+} from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { revalidateLogic } from "@tanstack/react-form";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { CardShell } from "@/client/components/CardShell";
-import { QueryError } from "@/client/components/QueryState";
 import { SafeExternalLink } from "@/client/components/SafeExternalLink";
-import { CopyButton } from "@/client/components/CopyButton";
-import { Button } from "@/client/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -21,6 +24,10 @@ import {
   setUpIndexNow,
   submitIndexNowUrls,
 } from "@/serverFunctions/indexnow";
+import { Step } from "@/client/features/every-app/Step";
+import { getFieldError } from "@/client/lib/forms";
+import { Btn, btnClass, CopyButton } from "@/client/components/optic";
+import { LoadError, Row, Section } from "./optic/layout";
 
 const urlsSchema = z.object({
   urls: z
@@ -60,7 +67,7 @@ const KEY_FILE_LABELS: Record<KeyFileHost["status"], string> = {
 const isUnused = (host: KeyFileHost) =>
   host.status === "moved" || host.status === "unreachable";
 
-const pluralUrls = (count: number) => `${count}件のURL`;
+const pluralUrls = (count: number) => `${count} URL${count === 1 ? "" : "s"}`;
 
 function downloadKeyFile(key: string) {
   const url = URL.createObjectURL(new Blob([key], { type: "text/plain" }));
@@ -77,6 +84,7 @@ function downloadKeyFile(key: string) {
  */
 export function IndexNowSettings({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
+  const urlsId = useId();
   const setupQueryKey = ["indexnow-setup", projectId];
   const setupQuery = useQuery({
     queryKey: setupQueryKey,
@@ -115,15 +123,15 @@ export function IndexNowSettings({ projectId }: { projectId: string }) {
         .reduce((count, host) => count + host.urlCount, 0);
 
       for (const host of failed) {
-        toast.error("IndexNowへ送信できませんでした", {
+        toast.error("Couldn't submit to IndexNow", {
           description: host.message,
           duration: 10_000,
         });
       }
-      if (sent > 0) toast.success(`${pluralUrls(sent)}を送信しました`);
+      if (sent > 0) toast.success(`Submitted ${pluralUrls(sent)}`);
       if (result.skipped.length > 0) {
         toast.warning(
-          `対象外の${pluralUrls(result.skipped.length)}をスキップしました（対象ドメイン：${setupQuery.data?.domain}）`,
+          `Skipped ${pluralUrls(result.skipped.length)} not on ${setupQuery.data?.domain}`,
         );
       }
       if (failed.length > 0) {
@@ -133,100 +141,138 @@ export function IndexNowSettings({ projectId }: { projectId: string }) {
     },
   });
 
+  const description =
+    "Tell Bing about new and updated pages as soon as you publish them, instead of waiting for it to crawl your site. Bing also powers DuckDuckGo and Yahoo results. Google doesn't use IndexNow.";
+
   if (setupQuery.isError) {
     return (
-      <section id="indexnow" className="scroll-mt-6">
-        <CardShell title="IndexNow">
-          <QueryError
-            error={setupQuery.error}
-            fallback="IndexNowを読み込めませんでした。"
-            onRetry={() => void setupQuery.refetch()}
-            isRetrying={setupQuery.isFetching}
-          />
-        </CardShell>
-      </section>
+      <Section id="indexnow" title="IndexNow" description={description}>
+        <LoadError
+          error={setupQuery.error}
+          fallback="IndexNowを読み込めませんでした。"
+          onRetry={() => void setupQuery.refetch()}
+          retrying={setupQuery.isFetching}
+        />
+      </Section>
     );
   }
   if (!setupQuery.data) return null;
   const { domain, key } = setupQuery.data;
 
   return (
-    <section id="indexnow" className="scroll-mt-6">
-      <CardShell title="IndexNow">
-        <div className="flex flex-1 flex-col gap-4 text-sm">
-          <p className="text-muted-foreground">
-            クロールを待たずに、新規・更新ページを公開後すぐにBingへ通知します。Bingの検索結果はDuckDuckGoやYahooでも利用されます。GoogleはIndexNowに対応していません。
-          </p>
-          {!domain ? (
-            <p className="text-muted-foreground">
-              IndexNowを使うには、「一般設定」でウェブサイトを登録してください。
-            </p>
-          ) : !key ? (
-            <div className="mt-auto flex justify-end">
-              <Button
-                variant="outline"
-                size="sm"
-                pending={setUpMutation.isPending}
-                onClick={() => setUpMutation.mutate()}
-              >
-                IndexNowを設定
-              </Button>
-            </div>
-          ) : (
-            <ol className="space-y-5">
-              <KeyFileStep
-                domain={domain}
-                indexNowKey={key}
-                hosts={keyFilesQuery.data?.hosts}
-                isChecking={keyFilesQuery.isFetching}
-                onCheck={() => void keyFilesQuery.refetch()}
-              />
-              <Step number={2} title="ページの公開・更新時に送信する">
-                <p className="text-muted-foreground">
-                  サイト全体ではなく、変更したページだけを入力してください。
-                </p>
-                <form.AppForm>
-                  <form.Form className="space-y-3">
-                    <form.AppField name="urls">
-                      {(field) => (
-                        <field.TextareaField
-                          label={
-                            <span className="text-xs font-normal text-muted-foreground">
-                              URL（1行に1件）
-                            </span>
+    <Section id="indexnow" title="IndexNow" description={description}>
+      {!domain ? (
+        <Row label="Add your website first">
+          <Link
+            to="/p/$projectId/settings"
+            params={{ projectId }}
+            className={btnClass("secondary", "sm")}
+          >
+            General settings
+          </Link>
+        </Row>
+      ) : !key ? (
+        <Row
+          label="Set up IndexNow"
+          description={`Creates a key that proves you own ${domain}.`}
+        >
+          <Btn
+            size="sm"
+            pending={setUpMutation.isPending}
+            onClick={() => setUpMutation.mutate()}
+          >
+            IndexNowを設定
+          </Btn>
+        </Row>
+      ) : (
+        <ol className="o-ws-steps o-ws-indexnow">
+          <KeyFileStep
+            domain={domain}
+            indexNowKey={key}
+            hosts={keyFilesQuery.data?.hosts}
+            isChecking={keyFilesQuery.isFetching}
+            onCheck={() => void keyFilesQuery.refetch()}
+          />
+          <Step title="ページの公開・更新時に送信する">
+            <p>サイト全体ではなく、変更したページだけを入力してください。</p>
+            <form.AppForm>
+              <form.Form className="o-ws-indexnow-form">
+                <form.Field name="urls">
+                  {(field) => {
+                    const error = getFieldError(field.state.meta.errors);
+                    return (
+                      <div className="o-ws-stack">
+                        <label htmlFor={urlsId} className="o-ws-faint">
+                          URLs, one per line
+                        </label>
+                        <textarea
+                          id={urlsId}
+                          data-slot="textarea"
+                          className="o-ws-mono"
+                          name={field.name}
+                          rows={4}
+                          value={field.state.value}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
                           }
+                          onBlur={field.handleBlur}
                           placeholder={`https://${domain}/new-page`}
-                          className="min-h-28 font-mono text-xs"
+                          aria-invalid={error ? true : undefined}
+                          aria-describedby={
+                            error ? `${urlsId}-error` : undefined
+                          }
                         />
-                      )}
-                    </form.AppField>
-                    <form.SubmitButton>IndexNowへ送信</form.SubmitButton>
-                  </form.Form>
-                </form.AppForm>
-                <div className="space-y-1 rounded-md bg-muted/50 p-3 text-muted-foreground">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span>
-                      エージェントにも依頼できます：{" "}
-                      <span className="text-foreground">"{AGENT_PROMPT}"</span>
-                    </span>
-                    <CopyButton
-                      value={AGENT_PROMPT}
-                      successMessage="Prompt copied"
-                      size="icon-xs"
-                      variant="ghost"
-                      label="プロンプトをコピー"
-                    />
-                  </div>
-                  <p className="text-xs">
-                    サイトのコードを編集できるエージェントなら、キーファイルも追加できます。
-                  </p>
-                </div>
-              </Step>
-            </ol>
-          )}
-        </div>
-      </CardShell>
-    </section>
+                        {error ? (
+                          <p
+                            id={`${urlsId}-error`}
+                            className="o-ws-hint o-ws-error"
+                            role="alert"
+                          >
+                            {error}
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  }}
+                </form.Field>
+                <form.Subscribe selector={(state) => state.isSubmitting}>
+                  {(isSubmitting) => (
+                    <Btn
+                      type="submit"
+                      variant="primary"
+                      size="sm"
+                      className="o-ws-fit"
+                      pending={isSubmitting}
+                    >
+                      IndexNowへ送信
+                    </Btn>
+                  )}
+                </form.Subscribe>
+              </form.Form>
+            </form.AppForm>
+            <div className="o-ws-agent-tip">
+              <div>
+                <p>
+                  エージェントにも依頼できます：{" "}
+                  <span className="o-ws-quote">“{AGENT_PROMPT}”</span>
+                </p>
+                <p className="o-ws-faint">
+                  If it can edit your site&rsquo;s code, it can add the key file
+                  too.
+                </p>
+              </div>
+              <CopyButton
+                value={AGENT_PROMPT}
+                successMessage="Prompt copied"
+                label="プロンプトをコピー"
+                variant="quiet"
+                iconOnly
+              />
+            </div>
+          </Step>
+        </ol>
+      )}
+    </Section>
   );
 }
 
@@ -255,7 +301,7 @@ function KeyFileStep({
 
   return (
     <Step
-      number={1}
+      done={verified}
       title={
         verified
           ? "キーファイルを確認できました"
@@ -264,62 +310,55 @@ function KeyFileStep({
     >
       {verified ? null : (
         <>
-          <Button
-            variant="outline"
+          <Btn
             size="sm"
-            className="w-fit"
+            className="o-ws-fit"
+            icon={<DownloadSimpleIcon aria-hidden />}
             onClick={() => downloadKeyFile(indexNowKey)}
           >
-            <Download className="size-4" />
             キーファイルをダウンロード
-          </Button>
-          <p className="text-muted-foreground">
-            サイトのルートに配置し、次のURLで表示できるようにしてください：
-          </p>
+          </Btn>
+          <p>サイトのルートに配置し、次のURLで表示できるようにしてください：</p>
         </>
       )}
-      <ul className="space-y-1">
+      <ul className="o-ws-keyfiles">
         {shown.map((host) => (
-          <li
-            key={host.host}
-            className="flex flex-wrap items-center gap-x-2 gap-y-0.5"
-          >
+          <li key={host.host}>
             <SafeExternalLink
               url={`https://${host.host}/${indexNowKey}.txt`}
               label={`https://${host.host}/${indexNowKey}.txt`}
-              className="inline-flex items-center gap-1 font-mono text-xs break-all text-foreground underline underline-offset-2"
+              className="o-ws-ext o-ws-mono"
             />
             {host.status ? <KeyFileStatus status={host.status} /> : null}
           </li>
         ))}
       </ul>
-      <Button
-        variant="outline"
-        size="xs"
-        className="w-fit"
+      <Btn
+        size="sm"
+        variant="quiet"
+        className="o-ws-fit o-ws-tight"
+        icon={<ArrowClockwiseIcon aria-hidden />}
         pending={isChecking}
         onClick={onCheck}
       >
         再確認
-      </Button>
+      </Btn>
       {verified ? null : (
         <Collapsible>
-          <CollapsibleTrigger className="group inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
-            <ChevronRight
-              className="size-3.5 transition-transform group-data-[panel-open]:rotate-90"
-              aria-hidden
-            />
+          <CollapsibleTrigger className="o-ws-disclose">
+            <CaretRightIcon aria-hidden />
             サイトにファイルを追加する方法
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-muted-foreground">
+            <ul className="o-ws-bullets o-ws-disclosed">
               <li>
-                コードで構築したサイトでは、ファイルをそのまま配信するフォルダーに配置します。一般的なフォルダー名は{" "}
-                <code>public</code> または <code>static</code>.
+                Site built from code: put the file in the folder your site
+                serves as-is, often called <code>public</code> または{" "}
+                <code>static</code>.
               </li>
               <li>
-                WordPressでは、ホスティングのファイルマネージャーやSFTPを使い、次のファイルと同じフォルダーに配置します：{" "}
-                <code>wp-config.php</code>。Rank
+                WordPress: upload it with your host's file manager or SFTP to
+                the folder that holds <code>wp-config.php</code>。Rank
                 MathなどのSEOプラグインからIndexNowへ送信する方法もあります。
               </li>
               <li>
@@ -342,35 +381,15 @@ function KeyFileStatus({ status }: { status: KeyFileHost["status"] }) {
     status === "missing" ||
     status === "wrong_content" ||
     status === "redirects";
-  const Icon = status === "found" ? CircleCheck : problem ? CircleX : undefined;
+  const Icon =
+    status === "found" ? CheckCircleIcon : problem ? XCircleIcon : undefined;
   return (
     <span
-      className={`inline-flex items-center gap-1 text-xs ${status === "found" ? "text-success" : problem ? "text-destructive" : "text-muted-foreground"}`}
+      className="o-ws-keystatus"
+      data-tone={status === "found" ? "ok" : problem ? "bad" : undefined}
     >
-      {Icon ? <Icon className="size-3.5" aria-hidden /> : null}
+      {Icon ? <Icon aria-hidden /> : null}
       {KEY_FILE_LABELS[status]}
     </span>
-  );
-}
-
-function Step({
-  number,
-  title,
-  children,
-}: {
-  number: number;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <li className="flex gap-3">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium">
-        {number}
-      </span>
-      <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-        <p className="font-medium">{title}</p>
-        {children}
-      </div>
-    </li>
   );
 }

@@ -1,78 +1,98 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
-import { ConfirmDialog } from "@/client/components/ConfirmDialog";
-import { ExportMenu } from "@/client/components/ExportMenu";
-import { PageHeader } from "@/client/components/PageHeader";
-import { Button } from "@/client/components/ui/button";
-import { ImportKeywordsButton } from "./ImportKeywordsDialog";
+import { ArrowClockwiseIcon, UploadSimpleIcon } from "@phosphor-icons/react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/client/components/ui/dialog";
+import { fmtInt, Spinner } from "@/client/components/optic";
 
-export function SavedKeywordsHeader({
-  projectId,
-  totalCount,
-  exporting,
-  metricsRefreshing,
-  onExportCsv,
-  onExportSheets,
+/**
+ * The page's own actions: bring in a list, or refresh every keyword's numbers
+ * (paid, so it asks first).
+ */
+export function SavedKeywordsHeadActions({
+  total,
+  refreshing,
+  onImport,
   onRefreshMetrics,
 }: {
-  projectId: string;
-  totalCount: number;
-  exporting: "csv" | "sheets" | null;
-  metricsRefreshing: boolean;
-  onExportCsv: () => void;
-  onExportSheets: () => void;
+  /** Every saved keyword in the project. */
+  total: number;
+  refreshing: boolean;
+  onImport: () => void;
   onRefreshMetrics: () => void;
 }) {
-  const [confirmingRefresh, setConfirmingRefresh] = useState(false);
-  const disabled = totalCount === 0 || exporting != null;
-
+  const [confirming, setConfirming] = useState(false);
   return (
     <>
-      <PageHeader
-        title="保存済みキーワード"
-        description="調査で見つけたキーワード候補を保存し、タグで整理して、施策に取り組むときに見直せます。"
-        actions={
-          <>
-            <ImportKeywordsButton projectId={projectId} />
-            <Button
-              variant="outline"
-              size="sm"
-              title="最新の検索ボリューム、難易度、クリック単価を取得"
-              disabled={disabled || metricsRefreshing}
-              onClick={() => setConfirmingRefresh(true)}
-            >
-              <RefreshCw
-                data-icon="inline-start"
-                className={metricsRefreshing ? "animate-spin" : ""}
-              />
-              {metricsRefreshing ? "更新しています…" : "キーワード指標を更新"}
-            </Button>
-
-            <ExportMenu
-              actions={["sheets", "csv"]}
-              busy={exporting != null}
-              disabled={disabled}
-              onExport={(action) =>
-                action === "sheets" ? onExportSheets() : onExportCsv()
-              }
-            />
-          </>
+      <button
+        type="button"
+        className="o-btn o-btn-quiet o-sm"
+        onClick={onImport}
+      >
+        <UploadSimpleIcon aria-hidden />
+        Import
+      </button>
+      <button
+        type="button"
+        className="o-btn o-btn-quiet o-sm"
+        title={
+          refreshing
+            ? "Updating stats…"
+            : "Fetch new volume, difficulty and CPC for every saved keyword"
         }
-      />
-
-      {confirmingRefresh ? (
-        <ConfirmDialog
-          title="キーワード指標を更新しますか？"
-          confirmLabel="指標を更新"
-          onConfirm={() => {
-            setConfirmingRefresh(false);
-            onRefreshMetrics();
-          }}
-          onClose={() => setConfirmingRefresh(false)}
+        // Busy, not disabled: the spinner stays at full strength.
+        aria-busy={refreshing}
+        onClick={() => {
+          if (!refreshing) setConfirming(true);
+        }}
+      >
+        {refreshing ? (
+          <Spinner size="xs" />
+        ) : (
+          <ArrowClockwiseIcon aria-hidden />
+        )}
+        Update stats
+      </button>
+      <Dialog open={confirming} onOpenChange={setConfirming}>
+        <DialogContent
+          className="o-area-saved-keywords o-sk-dialog gap-0 p-0 sm:max-w-md"
+          showCloseButton={false}
         >
-          このプロジェクトで保存したすべてのキーワードについて、最新の検索ボリューム、難易度、クリック単価を取得します。キーワードごとにクレジットを使用します。
-        </ConfirmDialog>
-      ) : null}
+          <div className="o-sk-dialog-head">
+            <DialogTitle className="o-sk-dialog-title">
+              Update stats for {fmtInt(total)}{" "}
+              {total === 1 ? "keyword" : "keywords"}?
+            </DialogTitle>
+            <DialogDescription className="o-dialog-body">
+              Volume, difficulty and CPC are fetched again for every saved
+              keyword in this project, including any the filters hide. Each
+              keyword uses credits.
+            </DialogDescription>
+          </div>
+          <div className="o-dialog-actions o-sk-dialog-foot">
+            <button
+              type="button"
+              className="o-btn o-btn-quiet"
+              onClick={() => setConfirming(false)}
+            >
+              キャンセル
+            </button>
+            <button
+              type="button"
+              className="o-btn o-btn-primary"
+              onClick={() => {
+                setConfirming(false);
+                onRefreshMetrics();
+              }}
+            >
+              Update stats
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

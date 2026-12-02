@@ -1,12 +1,9 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button } from "@/client/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { GoogleGlyph } from "@/client/features/gsc/GoogleGlyph";
@@ -111,31 +108,46 @@ export function GscReEngagementModal({
         if (!open) handleDismiss();
       }}
     >
-      <DialogContent className="sm:max-w-lg" initialFocus={connectRef}>
-        <DialogHeader>
-          <DialogTitle className="text-lg">
-            Google Search Consoleと連携
-          </DialogTitle>
-          <DialogDescription>
-            実際のクリック数、表示回数、掲載順位をOpenSEOに取り込み、MCP経由でClaudeやCodexから確認できます。クレジットは使用しません。
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
+      <DialogContent
+        className="o-area-search-performance sp-nudge gap-5 p-6 sm:max-w-md"
+        showCloseButton={false}
+        initialFocus={connectRef}
+      >
+        <div className="flex items-start gap-4">
+          <span className="sp-nudge-mark" aria-hidden>
+            <GoogleGlyph className="size-5" />
+          </span>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <DialogTitle className="text-[15px] leading-5 font-semibold">
+              Google Search Consoleと連携
+            </DialogTitle>
+            <DialogDescription className="o-dialog-body">
+              Bring your real clicks, impressions, and rankings into OpenSEO and
+              query them from Claude or Codex over MCP. It never uses credits.
+            </DialogDescription>
+          </div>
+        </div>
+        <div className="o-dialog-actions">
           <button
             type="button"
-            className="px-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:underline"
+            className="o-btn o-btn-quiet"
             onClick={handleDismiss}
           >
             後で設定
           </button>
-          <Button ref={connectRef} onClick={handleConnect}>
-            {/* Google's mark needs a white tile to stay legible on a colored button. */}
-            <span className="flex size-6 items-center justify-center rounded bg-white">
-              <GoogleGlyph className="size-[16px]" />
+          <button
+            ref={connectRef}
+            type="button"
+            className="o-btn o-btn-primary"
+            onClick={handleConnect}
+          >
+            {/* Google's mark needs a white chip to stay legible on blue. */}
+            <span className="sp-nudge-chip" aria-hidden>
+              <GoogleGlyph className="size-3.5" />
             </span>
             Googleと連携
-          </Button>
-        </DialogFooter>
+          </button>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -4,6 +4,7 @@ import { aiObservations, aiRuns } from "@/db/schema";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import { runCheck } from "./aiVisibilityRuns";
 import { setSchedule } from "./aiVisibilitySchedule";
+import { saveTracker } from "./aiVisibilitySetup";
 import { getTracker } from "./aiVisibilityState";
 import { configuration, customer } from "./aiVisibilityTestFixtures";
 import { sendCreditsExhaustedEvent } from "@/server/email/onboarding-drip";
@@ -136,6 +137,17 @@ describe("AI visibility checks", () => {
     expect(workflow.create).toHaveBeenCalledOnce();
   });
 
+  it("collects Google AI Mode once a saved tracker turns it on", async () => {
+    await saveTracker({ projectId, engines: ["chatgpt", "google_ai_mode"] });
+
+    const run = await runCheck({ projectId, maxCostUsd: 1 }, customer);
+
+    const answers = await repo.getObservations([run.id]);
+    expect(new Set(answers.map((answer) => answer.engine))).toEqual(
+      new Set(["chatgpt", "google_ai_mode"]),
+    );
+  });
+
   it("fails a check whose workflow stopped, so it never blocks the next one", async () => {
     const stuck = await runCheck({ projectId, maxCostUsd: 1 }, customer);
     await testDb.db
@@ -236,6 +248,18 @@ describe("AI visibility checks", () => {
       "INSUFFICIENT_CREDITS",
     );
     expect(sendCreditsExhaustedEvent).toHaveBeenCalledWith(customer);
+  });
+
+  it("drops the credits notice once a later check starts", async () => {
+    hosted.mockResolvedValue(true);
+    await expect(
+      runCheck({ projectId, maxCostUsd: 1 }, customer),
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_CREDITS" });
+    credits.mockResolvedValue({ monthlyRemaining: 1000, topupRemaining: 0 });
+
+    await runCheck({ projectId, maxCostUsd: 1 }, customer);
+
+    expect((await repo.getTracker(projectId))?.lastSkipReason).toBeNull();
   });
 
   it("starts a check that top-up credits cover after research overdrew monthly credits", async () => {

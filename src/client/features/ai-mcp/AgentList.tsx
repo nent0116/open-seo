@@ -26,7 +26,7 @@ export function AgentList() {
           {name}
         </li>
       ))}
-      <li className="text-xs text-muted-foreground/75">
+      <li className="text-xs text-muted-foreground">
         または任意のMCPクライアント
       </li>
     </ul>

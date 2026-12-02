@@ -4,7 +4,7 @@ import { buildCsv } from "./csv";
 describe("buildCsv", () => {
   it("rounds decimal numbers to at most two places", () => {
     const csv = buildCsv(
-      ["Page", "Traffic", "Keywords"],
+      ["ページ", "トラフィック", "Keywords"],
       [["/tools", 1250.321954, 4]],
     );
 

@@ -3,23 +3,13 @@ import type {
   BacklinksSearchState,
   BacklinksTabRows,
 } from "./backlinksPageTypes";
-import type { DomainRatings } from "./useAhrefsDomainRatings";
 
-/**
- * Builds the export table for the active tab. When `domainRatings` is loaded
- * (the user clicked "Ahrefs DR"), an Ahrefs DR column is included for the
- * Backlinks and Referring Domains tabs, matching the on-screen table.
- */
+/** Builds the export table for the active tab, matching the on-screen table. */
 export function buildBacklinksTabExport(args: {
   tab: BacklinksSearchState["tab"];
   rows: BacklinksTabRows;
-  domainRatings?: DomainRatings | null;
 }): { headers: string[]; rows: CsvValue[][] } {
-  const { tab, rows, domainRatings } = args;
-  const ratingFor = (domain: string | null | undefined): CsvValue => {
-    if (!domainRatings || !domain) return null;
-    return domainRatings[domain.replace(/^www\./, "")] ?? null;
-  };
+  const { tab, rows } = args;
 
   if (tab === "backlinks") {
     return {
@@ -32,7 +22,6 @@ export function buildBacklinksTabExport(args: {
         "Dofollow",
         "rel属性",
         "ドメインランク",
-        ...(domainRatings ? ["Ahrefs DR"] : []),
         "リンク元ページランク",
         "リンク先ランク",
         "スパムスコア",
@@ -51,7 +40,6 @@ export function buildBacklinksTabExport(args: {
         row.isDofollow,
         row.relAttributes.join(", "),
         row.domainFromRank,
-        ...(domainRatings ? [ratingFor(row.domainFrom)] : []),
         row.pageFromRank,
         row.rank,
         row.spamScore,
@@ -71,7 +59,6 @@ export function buildBacklinksTabExport(args: {
         "被リンク",
         "参照元ページ",
         "ランク",
-        ...(domainRatings ? ["Ahrefs DR"] : []),
         "スパムスコア",
         "初回検出日",
         "リンク切れの被リンク",
@@ -82,7 +69,6 @@ export function buildBacklinksTabExport(args: {
         row.backlinks,
         row.referringPages,
         row.rank,
-        ...(domainRatings ? [ratingFor(row.domain)] : []),
         row.spamScore,
         row.firstSeen,
         row.brokenBacklinks,

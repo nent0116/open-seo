@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Button } from "@/client/components/ui/button";
+import { Btn } from "@/client/components/optic";
 import { AppBanner } from "@/client/layout/AppBanner";
 import { useSession } from "@/lib/auth-client";
 import { acceptTermsUpdate } from "@/serverFunctions/terms";
@@ -31,7 +31,7 @@ export function TermsUpdateBanner() {
     <AppBanner variant="info">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span>
-          以下の内容を更新しました：{" "}
+          We&rsquo;ve updated our{" "}
           <a href={TERMS_URL} target="_blank" rel="noreferrer">
             利用規約
           </a>{" "}
@@ -42,13 +42,14 @@ export function TermsUpdateBanner() {
           （適用日： {CURRENT_TERMS_EFFECTIVE_DATE}
           ）。内容を確認し、同意してください。
         </span>
-        <Button
+        <Btn
+          variant="primary"
           size="sm"
           pending={acceptMutation.isPending}
           onClick={() => acceptMutation.mutate()}
         >
           同意する
-        </Button>
+        </Btn>
       </div>
     </AppBanner>
   );

@@ -1,18 +1,12 @@
 import { useEffect, type ReactNode } from "react";
-import { ShieldAlert } from "lucide-react";
+import { ShieldWarningIcon } from "@phosphor-icons/react";
 import {
   getErrorCode,
   getStandardErrorMessage,
 } from "@/client/lib/error-messages";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/client/components/ui/card";
+import { Btn, btnClass } from "@/client/components/optic";
+import { StatusCard } from "@/client/components/StatusCard";
+import { Note } from "@/client/features/settings/optic/layout";
 import { getClientAuthMode, usesBetterAuthClient } from "@/lib/auth-mode";
 import { getSignInHref, getSignInHrefForLocation } from "@/lib/auth-redirect";
 
@@ -64,61 +58,56 @@ function AuthConfigErrorCard({ message, onRetry }: CardProps) {
   const clientAuthMode = getClientAuthMode();
 
   return (
-    <Card className="w-full max-w-2xl">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <ShieldAlert className="size-5 text-destructive" />
+    <StatusCard
+      wide
+      title={
+        <>
+          <ShieldWarningIcon aria-hidden />
           認証設定が必要です
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Alert variant="destructive">
-          <AlertDescription>{message}</AlertDescription>
-        </Alert>
+        </>
+      }
+      actionsAlign="end"
+      actions={
+        <>
+          <Btn variant="quiet" onClick={onRetry}>
+            再試行
+          </Btn>
+          <a
+            href={CLOUDFLARE_SETUP_GUIDE_URL}
+            target="_blank"
+            rel="noreferrer"
+            className={btnClass("primary")}
+          >
+            セットアップガイドを開く
+          </a>
+        </>
+      }
+    >
+      <Note tone="bad">{message}</Note>
 
-        {clientAuthMode === "hosted" ? (
-          <p className="text-muted-foreground">
-            ホストモードを使用するには、デプロイ先に
-            <code className="mx-1">BETTER_AUTH_SECRET</code>
-            （32文字以上）、<code className="mx-1">BETTER_AUTH_URL</code>
-            、Google OAuth の認証情報を設定してください。
-          </p>
-        ) : null}
-        {clientAuthMode === "everyapp" ? (
-          <p className="text-muted-foreground">
-            OpenSEO runs behind an Every App gateway, which signs people in.
-            Install it with <code className="mx-1">pnpm everyapp install</code>{" "}
-            so it gets the gateway&apos;s identity keys, and open it through the
-            gateway.
-          </p>
-        ) : null}
-        {clientAuthMode === "cloudflare_access" ? (
-          <p className="text-muted-foreground">
-            Cloudflare Access モードを使用するには、デプロイ先に
-            <code className="mx-1">TEAM_DOMAIN</code>（完全な https URL）と
-            <code className="mx-1">POLICY_AUD</code>を設定し、このホスト名を
-            Access アプリケーションで保護してください。
-          </p>
-        ) : null}
-      </CardContent>
-      <CardFooter className="justify-end gap-2">
-        <Button variant="ghost" onClick={onRetry}>
-          再試行
-        </Button>
-        <Button
-          nativeButton={false}
-          render={
-            <a
-              href={CLOUDFLARE_SETUP_GUIDE_URL}
-              target="_blank"
-              rel="noreferrer"
-            />
-          }
-        >
-          セットアップガイドを開く
-        </Button>
-      </CardFooter>
-    </Card>
+      {clientAuthMode === "hosted" ? (
+        <p>
+          Hosted mode requires <code>BETTER_AUTH_SECRET</code> （32文字以上）、{" "}
+          <code>BETTER_AUTH_URL</code>, and Google OAuth credentials on the
+          deployment.
+        </p>
+      ) : null}
+      {clientAuthMode === "everyapp" ? (
+        <p>
+          OpenSEO runs behind an Every App gateway, which signs people in.
+          Install it with <code>pnpm everyapp install</code> so it gets the
+          gateway&apos;s identity keys, and open it through the gateway.
+        </p>
+      ) : null}
+      {clientAuthMode === "cloudflare_access" ? (
+        <p>
+          Cloudflare Access モードを使用するには、デプロイ先に{" "}
+          <code>TEAM_DOMAIN</code> (a full https URL) and{" "}
+          <code>POLICY_AUD</code> set on the deployment, with an Access
+          application protecting this hostname.
+        </p>
+      ) : null}
+    </StatusCard>
   );
 }
 
@@ -143,20 +132,20 @@ function UnauthenticatedErrorCard({ message, onRetry }: CardProps) {
   }
 
   return (
-    <Card className="w-full max-w-md">
-      <CardHeader>
-        <CardTitle>認証が必要です</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4 text-muted-foreground">
-        <p>{message}</p>
-        <p>
-          この環境では外部認証を使用しています。アクセスセッションを更新してから、
-          もう一度お試しください。
-        </p>
-      </CardContent>
-      <CardFooter className="justify-end">
-        <Button onClick={onRetry}>再試行</Button>
-      </CardFooter>
-    </Card>
+    <StatusCard
+      title="Authentication required"
+      actionsAlign="end"
+      actions={
+        <Btn variant="primary" onClick={onRetry}>
+          再試行
+        </Btn>
+      }
+    >
+      <p>{message}</p>
+      <p>
+        This deployment uses external authentication. Refresh your access
+        session, then try again.
+      </p>
+    </StatusCard>
   );
 }
