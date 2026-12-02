@@ -38,7 +38,7 @@ import {
 } from "@/client/features/domain/types";
 import { keywordsToTable } from "@/client/features/domain/utils";
 import type { DomainOverviewRouteState } from "@/client/features/domain/domainRouteState";
-import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
+import { type ExportFormat } from "@/client/lib/exportRows";
 import { useIsMobile } from "@/client/hooks/use-mobile";
 import {
   MAX_DATAFORSEO_FILTER_CONDITIONS,
