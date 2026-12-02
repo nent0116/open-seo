@@ -27,8 +27,8 @@ export function GoogleProjectEmptyState({
   children?: ReactNode;
 }) {
   const description = hasGrant
-    ? `Choose a ${name}のプロパティを選択して、このプロジェクトとの連携を完了してください。`
-    : `Connect ${name}を連携して、このプロジェクトのデータを表示します。`;
+    ? `${name}のプロパティを選択して、このプロジェクトとの連携を完了してください。`
+    : `${name}を連携して、このプロジェクトのデータを表示します。`;
   const label = disabled
     ? "Googleを開いています…"
     : canManage

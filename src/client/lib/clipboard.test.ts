@@ -48,7 +48,7 @@ describe("copyTableToClipboard", () => {
       ],
     );
     expect(written[0].plain).toBe(
-      "Keyword\tVolume\nseo audit\t1200\none two three\t800",
+      "キーワード\t検索ボリューム\n日本語の検索\t1200\none two three\t800",
     );
   });
 
