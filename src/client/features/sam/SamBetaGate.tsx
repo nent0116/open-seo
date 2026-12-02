@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
-import { GateCard } from "@/client/components/GateCard";
-import { Button } from "@/client/components/ui/button";
+import { SparkleIcon } from "@phosphor-icons/react";
+import { SamGate } from "./SamScreens";
 
 /**
  * Shown on the chat route until the user opts into Sam. Sam is the OpenSEO
@@ -11,29 +10,31 @@ import { Button } from "@/client/components/ui/button";
  */
 export function SamBetaGate({ onContinue }: { onContinue: () => void }) {
   return (
-    <GateCard
-      icon={Sparkles}
+    <SamGate
+      icon={SparkleIcon}
       title="Samはベータ版です"
-      description={
-        <>
-          <p>
-            SamはOpenSEO MCPとスキルをチャット画面から利用できる機能です。Claude
-            Code、ChatGPT、Grok
-            Bot、Hermesなど普段お使いのAIエージェントでも、同じツールをより高性能な実行環境で利用できます。OpenSEOはそちらでの利用をおすすめします。
-          </p>
-          <p>Samも利用できますが、開発初期のため未完成な部分があります。</p>
-        </>
-      }
       actions={
         <>
-          <Button size="lg" nativeButton={false} render={<Link to="/ai" />}>
+          <Link className="o-btn o-btn-primary" to="/ai">
             AIエージェントを設定
-          </Button>
-          <Button size="lg" variant="ghost" onClick={onContinue}>
+          </Link>
+          <button
+            type="button"
+            className="o-btn o-btn-quiet"
+            onClick={onContinue}
+          >
             Samを使用する
-          </Button>
+          </button>
         </>
       }
-    />
+    >
+      <p>
+        Sam is the OpenSEO MCP and skills wrapped in a chat window. The agent
+        you already use, like Claude Code, ChatGPT, Grok Bot, or Hermes, runs
+        that same toolset on a much more capable harness. We recommend using
+        OpenSEO there.
+      </p>
+      <p>Samも利用できますが、開発初期のため未完成な部分があります。</p>
+    </SamGate>
   );
 }

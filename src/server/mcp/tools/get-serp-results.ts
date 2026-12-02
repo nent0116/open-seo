@@ -11,7 +11,7 @@ import {
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { resolveMarket } from "@/shared/keyword-locations";
 import { assertLocalResearchLocation } from "@/server/features/keywords/services/research/local-volume";
-import { readMergedSerps } from "@/server/features/keywords/services/research/serpReads";
+import { readSerps } from "@/server/features/keywords/services/research/serpReads";
 import { toolErrorMessage } from "@/server/mcp/tool-error-message";
 import {
   formatMcpTable,
@@ -24,11 +24,6 @@ import {
   locationCodeSchema,
   projectIdSchema,
 } from "@/server/mcp/schemas";
-
-// In the response too, not only the description: `rank` comes first and is
-// otherwise the obvious number to quote.
-const SERP_READING_NOTE =
-  "Sites the reads agree on come first, so read the top rows as who ranks. `rank` is only a row's place in this list; quote `best position` as a site's position.";
 
 const providerQuestionSchema = z.object({
   title: z.string().trim().min(1),
@@ -106,10 +101,8 @@ type SerpItem = z.infer<typeof serpItemSchema>;
 // as an unlabeled organic position. Snippets are trimmed so the prose column
 // can't dominate the table — the full text stays in structuredContent.
 const SERP_ITEM_COLUMNS: McpTableColumn<SerpItem>[] = [
-  { header: "rank", value: (item) => item.rank },
+  { header: "position", value: (item) => item.position },
   { header: "type", value: (item) => item.type },
-  { header: "best position", value: (item) => item.bestPosition },
-  { header: "seen in (of 3 reads)", value: (item) => item.seenIn },
   { header: "domain", value: (item) => item.domain },
   { header: "title", value: (item) => item.title },
   { header: "url", value: (item) => item.url },
@@ -162,7 +155,13 @@ const inputSchema = {
     .multipleOf(10)
     .optional()
     .describe(
-      "How many Google results to read per keyword — a multiple of 10 from 10 to 100, default 10 (page 1). Merging the reads usually returns more sites than this. Google has no offset, so a deeper read re-fetches the top too: each additional 10 adds ~3.5 credits per keyword. Only raise it when you need ranks past page 1.",
+      "How many Google results to read per keyword — a multiple of 10 from 10 to 100, default 10 (page 1). Google has no offset, so a deeper read re-fetches the top too: each additional 10 adds ~1.2 credits per keyword. Only raise it when you need ranks past page 1.",
+    ),
+  finalUrls: z
+    .boolean()
+    .optional()
+    .describe(
+      "Set true to get each result's page URL instead of a google.com/goto redirect. The search then takes a few minutes instead of seconds: the first call starts it and answers that it is still running, and the same call again 2-3 minutes later returns the results at no extra charge. For batch jobs, not while someone waits. Costs about half the credits.",
     ),
 } as const;
 
@@ -173,7 +172,7 @@ export const getSerpResultsTool = {
   config: {
     title: "Get Google SERP results",
     description:
-      "Fetch live Google organic search results for 1-10 keywords. Use this to inspect who ranks for a query, verify competitors, compare SERPs across keywords, or gather source URLs before content planning. Google serves automated readers pages that vary and are sometimes wrong, so each keyword is read 3 times and merged into one row per site, usually about 15 sites at the default depth 10. Expect 10-30 seconds. The sites the reads agree on come first, and `rank` numbers them 1 to n in that order, so it isn't a Google position. `bestPosition` is the best organic position any read gave the site, the same way the rank tracker reports it: quote that as a site's position. It can repeat or jump around from row to row, because the rows aren't one page Google served. `seenIn` says how many reads showed a row, so a site seen once is weak evidence. SERP features follow the organic rows, with no `rank` or `bestPosition`. Results still vary between calls, so use rank tracking or Search Console for a site's position over time. `url` can be a google.com/goto redirect that a plain fetch won't follow; `domain` is the reliable field. Charges credits per keyword: ~5 each at the default depth 10, and each additional 10 of depth adds ~3.5. A keyword fetched in this project in the last 12 hours with the same market, device, and depth collects those same reads again at no charge, so if a response is lost or a keyword is still running, wait a minute and repeat the same call; only a keyword whose reads all failed or came back empty is read and charged again. Per-keyword errors don't fail the batch.",
+      "Get live Google organic search results for 1-10 keywords. Use it to see who ranks for a query, verify competitors, compare SERPs across keywords, or gather source URLs before content planning. Rows come in page order, and `position` is a site's organic position. Google sometimes serves automated searches a page that leaves out sites that really rank; each search is checked for that and repaired, so expect 10-30 seconds. `url` can be a google.com/goto redirect that a plain fetch won't follow; `domain` is the reliable field, and finalUrls returns the page URLs for a job that can wait a few minutes. Costs ~4 credits per keyword at the default depth 10, and each additional 10 of depth adds ~1.2. Repeating the same call within 12 hours returns the same results at no charge, so if a response is lost or a keyword is still running, wait a minute and repeat it. Per-keyword errors don't fail the batch. For a site's position over time, use get_rank_tracker or get_search_console_performance.",
     inputSchema,
     outputSchema: serpSchema,
     annotations: {
@@ -205,6 +204,7 @@ export const getSerpResultsTool = {
               locationName: q.locationName,
               depth,
               device,
+              finalUrls: args.finalUrls,
             },
             receiptKey: await buildCacheKey("mcp:serp-reads", {
               organizationId: context.billing.organizationId,
@@ -214,6 +214,8 @@ export const getSerpResultsTool = {
               locationName: q.locationName,
               depth,
               device,
+              // Only when set, so a call without it keeps its receipt key.
+              ...(args.finalUrls && { finalUrls: true }),
             }),
           };
         } catch (error) {
@@ -223,7 +225,7 @@ export const getSerpResultsTool = {
     );
 
     const requests = lookups.flatMap((lookup) => (lookup.ok ? [lookup] : []));
-    const outcomes = await readMergedSerps(context.billing, requests);
+    const outcomes = await readSerps(context.billing, requests);
 
     const results = lookups.map((lookup) => {
       if (!lookup.ok) {
@@ -245,31 +247,26 @@ export const getSerpResultsTool = {
         return {
           keyword: lookup.keyword,
           ok: false as const,
-          error:
-            "This search is still running. Call get_serp_results again with the same arguments in about a minute to collect it at no extra charge.",
+          error: args.finalUrls
+            ? "Reading final URLs takes a few minutes. Call get_serp_results again with the same arguments in 2-3 minutes to collect this search at no extra charge."
+            : "This search is still running. Call get_serp_results again with the same arguments in about a minute to collect it at no extra charge.",
         };
       }
       return {
         keyword: lookup.keyword,
         ok: true as const,
         // Trim noise — return only essentials per item.
-        items: outcome.items.map((item, index) => {
-          const organic = item.type === "organic";
-          return {
-            type: item.type,
-            // Organic rows come first, so the index is their place in the list.
-            rank: organic ? index + 1 : null,
-            bestPosition: organic ? (item.rank_group ?? null) : null,
-            seenIn: item.seenIn,
-            title: item.title ?? null,
-            url: item.url ?? null,
-            domain: item.domain ?? null,
-            description: item.description ?? null,
-            ...(args.includePaa && item.type === "people_also_ask"
-              ? { questions: readPaaQuestions(item.items) }
-              : {}),
-          };
-        }),
+        items: outcome.items.map((item) => ({
+          type: item.type,
+          position: item.type === "organic" ? (item.rank_group ?? null) : null,
+          title: item.title ?? null,
+          url: item.url ?? null,
+          domain: item.domain ?? null,
+          description: item.description ?? null,
+          ...(args.includePaa && item.type === "people_also_ask"
+            ? { questions: readPaaQuestions(item.items) }
+            : {}),
+        })),
         ...lookup.scope,
       };
     });
@@ -302,8 +299,7 @@ export const getSerpResultsTool = {
           return `"${r.keyword}" (${r.items.length} results):\n${formatMcpTable(r.items, SERP_ITEM_COLUMNS, tableBudget)}${paaText}`;
         })
         .join("\n\n") +
-      `\n\n${okCount} of ${results.length} queries succeeded.` +
-      (okCount > 0 ? `\n${SERP_READING_NOTE}` : "");
+      `\n\n${okCount} of ${results.length} queries succeeded.`;
 
     return mcpResponse({
       text,

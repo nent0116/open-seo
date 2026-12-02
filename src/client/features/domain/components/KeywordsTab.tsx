@@ -1,24 +1,25 @@
+import { queryClient } from "@/client/tanstack-db";
+import { useDomainExport } from "@/client/features/domain/hooks/useDomainExport";
+import { useCallback, useEffect, useMemo, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Download, Save, Sheet } from "lucide-react";
+  CopyIcon,
+  MagnifyingGlassIcon,
+  MagnifyingGlassMinusIcon,
+} from "@phosphor-icons/react";
 import {
-  TableBulkActionBar,
-  TableBulkActionButton,
-  TableBulkExportMenu,
-} from "@/client/components/table/TableBulkActionBar";
-import { QueryError } from "@/client/components/QueryState";
-import { TablePagination } from "@/client/components/table/TablePagination";
-import { DomainPageLink } from "@/client/features/domain/components/DomainPageLink";
+  copyLines,
+  ExportMenu,
+  fmtInt,
+  Spinner,
+} from "@/client/components/optic";
 import { DomainKeywordsTable } from "@/client/features/domain/components/DomainKeywordsTable";
-import { DomainFilterPanel } from "@/client/features/domain/components/DomainFilterPanel";
-import { DomainTableToolbar } from "@/client/features/domain/components/DomainTableToolbar";
-import { saveSelectedKeywords } from "@/client/features/domain/domainActions";
+import { DomainFilters } from "@/client/features/domain/components/DomainFilters";
+import {
+  FailedMessage,
+  TableLoading,
+} from "@/client/features/domain/components/States";
+import { TableFoot } from "@/client/features/domain/components/TableFoot";
 import {
   KEYWORD_FILTER_FIELDS,
   buildKeywordsSearchUpdate,
@@ -28,8 +29,6 @@ import {
   domainKeywordsQueryOptions,
   useDomainKeywordsQuery,
 } from "@/client/features/domain/hooks/useDomainKeywordsQuery";
-import { useDomainExport } from "@/client/features/domain/hooks/useDomainExport";
-import { useSaveKeywordsMutation } from "@/client/features/domain/mutations";
 import { useDomainKeywordFilterPreferences } from "@/client/features/domain/useDomainFilterPreferences";
 import {
   EMPTY_DOMAIN_FILTERS,
@@ -40,8 +39,8 @@ import {
 import { keywordsToTable } from "@/client/features/domain/utils";
 import type { DomainOverviewRouteState } from "@/client/features/domain/domainRouteState";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
+import { useIsMobile } from "@/client/hooks/use-mobile";
 import {
-  DOMAIN_KEYWORDS_PAGE_SIZES,
   MAX_DATAFORSEO_FILTER_CONDITIONS,
   type DomainSearchParams,
 } from "@/types/schemas/domain";
@@ -49,34 +48,12 @@ import {
   RESEARCH_SCOPE_FILTER_SLOTS,
   type ResearchScope,
 } from "@/shared/researchScope";
+import { KEYWORD_RANGE_FILTERS, KEYWORD_TEXT_FILTERS } from "./filterFields";
+import { OverBudgetNote } from "./OverBudgetNote";
 
 type SearchUpdate = Partial<DomainSearchParams>;
 
 const EMPTY_KEYWORDS: KeywordRow[] = [];
-const KEYWORD_TEXT_FILTERS = [
-  {
-    key: "include",
-    label: "含める語句",
-    placeholder: "audit, checker, template",
-  },
-  {
-    key: "exclude",
-    label: "除外する語句",
-    placeholder: "jobs, salary, course",
-  },
-] as const;
-const KEYWORD_RANGE_FILTERS = [
-  { title: "トラフィック", minKey: "minTraffic", maxKey: "maxTraffic" },
-  { title: "検索ボリューム", minKey: "minVol", maxKey: "maxVol" },
-  {
-    title: "クリック単価（USD）",
-    minKey: "minCpc",
-    maxKey: "maxCpc",
-    step: "0.01",
-  },
-  { title: "難易度スコア", minKey: "minKd", maxKey: "maxKd" },
-  { title: "順位", minKey: "minRank", maxKey: "maxRank" },
-] as const;
 
 type Props = {
   projectId: string;
@@ -86,15 +63,17 @@ type Props = {
   hostname: string;
   scope: ResearchScope;
   routeState: DomainOverviewRouteState;
-  /** The Top Keywords / Top Pages tabs, shown at the top of the table card. */
-  tabs: ReactNode;
-  canSaveKeywords: boolean;
+  /** The Top keywords / Top pages tabs, given this table's row count. */
+  tabs: (count: number | null) => ReactNode;
+  selected: Map<string, KeywordRow>;
+  onSelectedChange: (next: Map<string, KeywordRow>) => void;
   setSearchParams: (updates: SearchUpdate) => void;
   onSortClick: (sort: DomainSortMode) => void;
   onPageChange: (nextPage: number) => void;
   onPageSizeChange: (nextSize: number) => void;
 };
 
+/** Top keywords: filters and export in the head, the table, its pages. */
 export function KeywordsTab({
   projectId,
   target,
@@ -102,40 +81,36 @@ export function KeywordsTab({
   scope,
   routeState,
   tabs,
-  canSaveKeywords,
+  selected,
+  onSelectedChange,
   setSearchParams,
   onSortClick,
   onPageChange,
   onPageSizeChange,
 }: Props) {
-  const queryClient = useQueryClient();
-  const [selectedKeywords, setSelectedKeywords] = useState<Set<string>>(
-    new Set(),
-  );
-  const [showFilters, setShowFilters] = useState(false);
   // Scope filters consume part of DataForSEO's fixed filter budget.
   const maxConditions =
     MAX_DATAFORSEO_FILTER_CONDITIONS -
     RESEARCH_SCOPE_FILTER_SLOTS.keywords[scope];
-  const filterPreferences = useDomainKeywordFilterPreferences(
-    `${projectId}:${target}`,
-  );
   const {
     filters: preferredFilters,
     save: savePreferredFilters,
     clear: clearPreferredFilters,
-  } = filterPreferences;
+  } = useDomainKeywordFilterPreferences(`${projectId}:${target}`);
   const restoredFilters = routeState.hasAppliedKeywordFilters
     ? routeState.appliedFilters
     : preferredFilters;
-  // Filters restored from the URL or saved preferences can exceed this
-  // scope's tighter budget; sending them would make the server reject the
-  // whole query, so hold them back and let the panel explain.
+  // Filters restored from the URL or saved defaults can exceed this scope's
+  // tighter budget; sending them would make the server reject the whole
+  // query, so hold them back and say so.
   const filtersOverBudget =
     countKeywordFilterConditions(restoredFilters) > maxConditions;
   const appliedFilters = filtersOverBudget
     ? EMPTY_DOMAIN_FILTERS
     : restoredFilters;
+  const filtered =
+    !filtersOverBudget &&
+    KEYWORD_FILTER_FIELDS.some((key) => restoredFilters[key].trim() !== "");
 
   const queryInput = {
     projectId,
@@ -151,45 +126,37 @@ export function KeywordsTab({
   };
   const query = useDomainKeywordsQuery(queryInput);
 
+  // Phones have no hover, and the actions column would push the table wider
+  // than the panel.
+  const isMobile = useIsMobile();
   const rows = query.data?.keywords ?? EMPTY_KEYWORDS;
   const totalCount = query.data?.totalCount ?? null;
-  const hasNextPage = query.data?.hasMore ?? false;
-  const isFetching = query.isFetching;
+  const refetching = query.isFetching && query.data !== undefined;
 
-  const visibleKeywords = useMemo(() => rows.map((r) => r.keyword), [rows]);
+  // Selection lives on this page of rows: a new page, sort or filter keeps
+  // only what is still on screen.
   useEffect(() => {
-    const visibleSet = new Set(visibleKeywords);
-    setSelectedKeywords((prev) => {
-      const next = new Set([...prev].filter((k) => visibleSet.has(k)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [visibleKeywords]);
+    if (query.isPlaceholderData) return;
+    const visible = new Set(rows.map((row) => row.keyword));
+    const kept = [...selected.keys()].filter((key) => visible.has(key));
+    if (kept.length !== selected.size)
+      onSelectedChange(new Map(kept.map((key) => [key, selected.get(key)!])));
+  }, [onSelectedChange, query.isPlaceholderData, rows, selected]);
 
-  const toggleKeywordSelection = useCallback((keyword: string) => {
-    setSelectedKeywords((prev) => {
-      const next = new Set(prev);
-      if (next.has(keyword)) next.delete(keyword);
-      else next.add(keyword);
-      return next;
-    });
-  }, []);
-
-  const saveMutation = useSaveKeywordsMutation({ projectId, queryClient });
-  const handleSaveKeywords = useCallback(() => {
-    saveSelectedKeywords({
-      selectedKeywords,
-      filteredKeywords: rows,
-      save: saveMutation.mutate,
-      projectId,
-      locationCode: routeState.sentLocationCode,
-    });
-  }, [
-    projectId,
-    routeState.sentLocationCode,
-    rows,
-    saveMutation.mutate,
-    selectedKeywords,
-  ]);
+  const selection = useMemo(
+    () => ({
+      selected: new Set(selected.keys()),
+      onChange: (next: Set<string>) =>
+        onSelectedChange(
+          new Map(
+            rows
+              .filter((row) => next.has(row.keyword))
+              .map((row) => [row.keyword, row]),
+          ),
+        ),
+    }),
+    [onSelectedChange, rows, selected],
+  );
 
   const applyFilters = useCallback(
     (values: KeywordsFilterValues) => {
@@ -207,147 +174,182 @@ export function KeywordsTab({
     setSearchParams(update);
   }, [clearPreferredFilters, setSearchParams]);
 
-  const activeFilterCount = useMemo(
-    () =>
-      KEYWORD_FILTER_FIELDS.filter((k) => restoredFilters[k].trim() !== "")
-        .length,
-    [restoredFilters],
-  );
-
-  const fileNamePrefix = target.replaceAll("/", "-");
-  const selectedExportTable = useMemo(
-    () => keywordsToTable(rows.filter((r) => selectedKeywords.has(r.keyword))),
-    [rows, selectedKeywords],
-  );
-
   const exportMutation = useDomainExport({
     fetchPage: async (page) => {
       const result = await queryClient.fetchQuery(
-        domainKeywordsQueryOptions({
-          ...queryInput,
-          page,
-          pageSize: 200,
-        }),
+        domainKeywordsQueryOptions({ ...queryInput, page, pageSize: 200 }),
       );
       return { rows: result.keywords, hasMore: result.hasMore };
     },
     toTable: keywordsToTable,
-    filename: `${fileNamePrefix}-keywords`,
+    filename: `${target.replaceAll("/", "-")}-keywords`,
   });
-  const exportSelection = (format: ExportFormat) =>
-    void exportRows({
-      format,
-      feature: "domain_overview",
-      ...selectedExportTable,
-      filename: `${fileNamePrefix}-selected-keywords`,
-      scope: "selection",
-    });
+  const exportAll = (format: ExportFormat) => exportMutation.mutate(format);
+
+  const head = (
+    <header className="o-res-head">
+      {tabs(query.data ? totalCount : null)}
+      <DomainFilters
+        values={restoredFilters}
+        overBudget={filtersOverBudget}
+        fields={KEYWORD_FILTER_FIELDS}
+        text={KEYWORD_TEXT_FILTERS}
+        ranges={KEYWORD_RANGE_FILTERS}
+        countConditions={countKeywordFilterConditions}
+        maxConditions={maxConditions}
+        onApply={applyFilters}
+        onClear={resetFilters}
+      />
+      <span className="o-grow" />
+      {refetching ? <Spinner size="xs" label="Loading keywords" /> : null}
+      <ExportMenu
+        disabled={
+          query.isFetching ||
+          query.isError ||
+          rows.length === 0 ||
+          exportMutation.isPending
+        }
+        label={
+          exportMutation.isPending
+            ? "全件を取得しています…"
+            : `全${fmtInt(totalCount ?? rows.length)}件をエクスポート`
+        }
+        onExport={exportAll}
+        onCopy={() => exportAll("copy-json")}
+        copyLabel="JSONをコピー"
+      />
+    </header>
+  );
+
+  let body: ReactNode;
+  if (query.data === undefined) {
+    body = query.isError ? (
+      <FailedMessage
+        error={query.error}
+        title="Couldn't load keywords"
+        fallback="キーワードを読み込めませんでした。"
+        onRetry={() => void query.refetch()}
+        retrying={query.isFetching}
+      />
+    ) : (
+      <TableLoading
+        variant="keywords"
+        message={`Loading the keywords ${target} ranks for`}
+      />
+    );
+  } else if (rows.length === 0) {
+    body = filtered ? (
+      <div className="o-msg o-msg-divider">
+        <span className="o-ic">
+          <MagnifyingGlassMinusIcon aria-hidden />
+        </span>
+        <h3>No keywords match these filters</h3>
+        <p>Try a wider range, or fewer words to include.</p>
+        <div className="o-actions">
+          <button
+            type="button"
+            className="o-btn o-btn-secondary o-sm"
+            onClick={resetFilters}
+          >
+            絞り込みを解除
+          </button>
+        </div>
+      </div>
+    ) : (
+      <div className="o-msg o-msg-divider">
+        <span className="o-ic">
+          <MagnifyingGlassMinusIcon aria-hidden />
+        </span>
+        <h3>No ranking keywords found</h3>
+        <p>Try a broader scope or another country.</p>
+      </div>
+    );
+  } else {
+    body = (
+      <>
+        {query.isError ? (
+          <FailedMessage
+            inline
+            error={query.error}
+            title="Couldn't load keywords"
+            fallback="キーワードを読み込めませんでした。"
+            onRetry={() => void query.refetch()}
+            retrying={query.isFetching}
+          />
+        ) : null}
+        <div
+          className="o-dom-grid"
+          data-refetching={refetching ? "" : undefined}
+        >
+          <DomainKeywordsTable
+            domain={hostname}
+            rows={rows}
+            sortMode={routeState.sort}
+            sortOrder={routeState.order}
+            onSort={onSortClick}
+            selection={selection}
+            rowActions={
+              isMobile
+                ? undefined
+                : (row) => (
+                    <>
+                      <Link
+                        to="/p/$projectId/keywords"
+                        params={{ projectId }}
+                        search={{
+                          q: row.keyword,
+                          loc: routeState.sentLocationCode,
+                        }}
+                        className="o-btn o-btn-quiet o-sm o-icon-btn"
+                        aria-label={`Research ${row.keyword}`}
+                        title="Research this keyword"
+                        tabIndex={-1}
+                      >
+                        <MagnifyingGlassIcon aria-hidden />
+                      </Link>
+                      <button
+                        type="button"
+                        className="o-btn o-btn-quiet o-sm o-icon-btn"
+                        aria-label={`Copy ${row.keyword}`}
+                        title="Copy keyword"
+                        tabIndex={-1}
+                        onClick={() => void copyLines([row.keyword])}
+                      >
+                        <CopyIcon aria-hidden />
+                      </button>
+                    </>
+                  )
+            }
+          />
+        </div>
+        <TableFoot
+          noun={{ one: "keyword", many: "keywords" }}
+          page={routeState.page}
+          pageSize={routeState.pageSize}
+          totalCount={totalCount}
+          hasNextPage={query.data.hasMore}
+          loading={query.isFetching}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+        />
+      </>
+    );
+  }
 
   return (
-    <>
-      <TableBulkActionBar
-        selectedCount={selectedKeywords.size}
-        onClear={() => setSelectedKeywords(new Set())}
-        actions={
-          <div className="flex items-center px-1.5">
-            <TableBulkActionButton
-              icon={<Save className="size-3.5" />}
-              onClick={handleSaveKeywords}
-              disabled={!canSaveKeywords}
-            >
-              キーワードを保存
-            </TableBulkActionButton>
-            <TableBulkExportMenu
-              actions={[
-                {
-                  label: "Google スプレッドシートへ出力",
-                  icon: <Sheet className="size-4" />,
-                  onClick: () => exportSelection("sheets"),
-                },
-                {
-                  label: "CSVをダウンロード",
-                  icon: <Download className="size-4" />,
-                  onClick: () => exportSelection("csv"),
-                },
-              ]}
-            />
-          </div>
-        }
-      />
-
-      <DomainKeywordsTable
-        domain={hostname}
-        rows={rows}
-        selectedKeywords={selectedKeywords}
-        visibleKeywords={visibleKeywords}
-        sortMode={routeState.sort}
-        currentSortOrder={routeState.order}
-        onSortClick={onSortClick}
-        onToggleKeyword={toggleKeywordSelection}
-        isLoading={isFetching && (showFilters || rows.length === 0)}
-        isFiltered={!filtersOverBudget && activeFilterCount > 0}
-        onClearFilters={resetFilters}
-        error={
-          query.isError ? (
-            <QueryError
-              error={query.error}
-              fallback="キーワードを読み込めませんでした。"
-              onRetry={() => void query.refetch()}
-              isRetrying={isFetching}
-            />
-          ) : null
-        }
-        toolbar={
-          <>
-            {tabs}
-            <DomainTableToolbar
-              overBudgetLimit={filtersOverBudget ? maxConditions : null}
-              showFilters={showFilters}
-              onToggleFilters={() => setShowFilters((prev) => !prev)}
-              activeFilterCount={activeFilterCount}
-              countLabel="件のキーワード"
-              totalCount={totalCount}
-              fallbackCount={rows.length}
-              onExport={(format) => exportMutation.mutate(format)}
-              exporting={exportMutation.isPending}
-              exportDisabled={isFetching || query.isError || rows.length === 0}
-              filterPanel={
-                <DomainFilterPanel
-                  activeFilterCount={activeFilterCount}
-                  appliedFilters={restoredFilters}
-                  fields={KEYWORD_FILTER_FIELDS}
-                  textFields={KEYWORD_TEXT_FILTERS}
-                  rangeFields={KEYWORD_RANGE_FILTERS}
-                  countConditions={countKeywordFilterConditions}
-                  maxConditions={maxConditions}
-                  onApply={applyFilters}
-                  onClear={resetFilters}
-                />
-              }
-            >
-              <span className="text-sm text-muted-foreground">
-                ・
-                {selectedKeywords.size > 0
-                  ? `${selectedKeywords.size}件を選択中`
-                  : "保存するキーワードを選択"}
-              </span>
-            </DomainTableToolbar>
-          </>
-        }
-        footer={
-          <TablePagination
-            page={routeState.page}
-            pageSize={routeState.pageSize}
-            pageSizes={DOMAIN_KEYWORDS_PAGE_SIZES}
-            totalCount={totalCount}
-            hasNextPage={hasNextPage}
-            isLoading={isFetching}
-            onPageChange={onPageChange}
-            onPageSizeChange={onPageSizeChange}
-            renderPageButton={DomainPageLink}
-          />
-        }
-      />
-    </>
+    <section
+      className="o-panel o-results o-thick o-cast"
+      aria-label="Top keywords"
+      aria-busy={query.isFetching || undefined}
+    >
+      {head}
+      {filtersOverBudget ? (
+        <OverBudgetNote
+          conditions={countKeywordFilterConditions(restoredFilters)}
+          maxConditions={maxConditions}
+        />
+      ) : null}
+      {body}
+    </section>
   );
 }

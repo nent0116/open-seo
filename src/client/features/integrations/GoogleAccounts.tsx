@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { CaretDownIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/client/components/ui/button";
 import {
   Popover,
@@ -24,7 +24,7 @@ type AccountsProps = {
 };
 
 export function accountLabel(account: GooglePickerAccount) {
-  return account.email ?? `Google account · ${account.accountId.slice(-6)}`;
+  return account.email ?? `Googleアカウント・${account.accountId.slice(-6)}`;
 }
 
 export function accountStatus(
@@ -89,7 +89,7 @@ export function GoogleAccounts({
               ? accountLabel(props.accounts[0])
               : `${props.accounts.length}件のGoogleアカウント`}
           </span>
-          <ChevronDown className="size-3.5 shrink-0" />
+          <CaretDownIcon className="size-3.5 shrink-0" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80">
           <PopoverHeader>
@@ -142,7 +142,7 @@ function AddAccountButton({
         disabled={saving || linking}
         pending={linking}
       >
-        {linking ? null : <Plus className="size-4" />}
+        {linking ? null : <PlusIcon className="size-4" />}
         {linking ? "Googleを開いています…" : "Googleアカウントを追加"}
       </Button>
     </div>
@@ -195,7 +195,7 @@ function AccountRow({
             disabled={linking}
             aria-busy={linking}
           >
-            {linking ? "Opening Google…" : "Reconnect"}
+            {linking ? "Googleを開いています…" : "Reconnect"}
           </Button>
         ) : account.unavailable ? (
           <Button
@@ -204,7 +204,7 @@ function AccountRow({
             onClick={onRetry}
             aria-label={`Retry ${label}`}
           >
-            Try again
+            再試行
           </Button>
         ) : null}
         {onRemove ? (
@@ -214,9 +214,9 @@ function AccountRow({
             className="text-muted-foreground hover:text-destructive"
             disabled={saving}
             onClick={onRemove}
-            aria-label={`Remove ${label}`}
+            aria-label={`を削除${label}`}
           >
-            Remove
+            削除
           </Button>
         ) : null}
       </span>

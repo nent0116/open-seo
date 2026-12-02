@@ -1,6 +1,10 @@
-import { useIsMutating, useMutation, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ShieldAlert, ShieldCheck } from "lucide-react";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowClockwiseIcon,
+  ShieldWarningIcon,
+  ShieldCheckIcon,
+} from "@phosphor-icons/react";
 import {
   CrawlerAccessForm,
   CrawlerAccessSetupHint,
@@ -8,16 +12,11 @@ import {
   crawlerCredentialsQueryKey,
   saveCrawlerCredentialMutationKey,
 } from "@/client/features/crawler-access/CrawlerAccessForm";
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
-import { ShopifyRateLimitAlert } from "@/client/features/audit/results/ShopifyRateLimitAlert";
+import { Spinner } from "@/client/components/optic";
 import type { AuditResultsData } from "@/client/features/audit/results/types";
+import { useRerunAudit } from "@/client/features/audit/results/useRerunAudit";
 import { extractHostname } from "@/client/features/audit/shared";
-import { startAudit } from "@/serverFunctions/audit";
+import { Notice } from "@/client/features/audit/display";
 import { listCrawlerCredentials } from "@/serverFunctions/crawlerAccess";
 import {
   SHOPIFY_CRAWLER_ACCESS_DOC_URL,
@@ -25,28 +24,24 @@ import {
 } from "@/shared/crawler-access";
 
 /**
- * Shown instead of the generic crawl warnings when a Shopify storefront
- * throttled or refused the crawl. Shopify's own fix is a crawler-access
- * signature the merchant creates in admin, so the report asks for it first.
+ * Shown instead of the generic bot-protection notice when a Shopify
+ * storefront blocked the crawl without rate limiting it (429s get
+ * ShopifyRateLimitAlert). Shopify's own fix is a crawler-access signature the
+ * merchant creates in admin, so the report asks for it first.
  *
  * The setup steps only show while the domain has no usable signature. Once
- * one is saved they collapse to a single line with the re-run button. An
- * unrendered crawl Shopify still rate limited with the signature asks for
- * rendering instead. Where CRAWLER_ACCESS_SECRET is optional (Every App and
- * self-hosts), the warning says to set it first when it isn't: a signature
- * created too early only runs down its expiry.
+ * one is saved they collapse to a single line with the re-run button. Where
+ * CRAWLER_ACCESS_SECRET is optional (Every App and self-hosts), the notice
+ * says to set it first when it isn't: a signature created too early only runs
+ * down its expiry.
  */
 export function ShopifyCrawlWarning({
   projectId,
   audit,
-  throttled,
 }: {
   projectId: string;
   audit: AuditResultsData["audit"];
-  /** Shopify answered with 429s, not only refusals. */
-  throttled: boolean;
 }) {
-  const navigate = useNavigate();
   const host = extractHostname(audit.startUrl);
   const usedCredentialId = audit.config.crawlerCredentialId;
 
@@ -55,12 +50,6 @@ export function ShopifyCrawlWarning({
     queryFn: () => listCrawlerCredentials(),
   });
   const canStoreCrawlerAccess = !useCrawlerAccessNeedsSetup(projectId);
-  const setupHint = canStoreCrawlerAccess ? null : (
-    <p className="text-muted-foreground">
-      A signature can't be saved here until crawler access is set up.{" "}
-      <CrawlerAccessSetupHint />
-    </p>
-  );
   // A recorded credential id names the signature this crawl used, whatever
   // else is stored for the host on another project. If that one has expired
   // since (possibly mid-crawl), expiry is the explanation. Without a recorded
@@ -85,36 +74,26 @@ export function ShopifyCrawlWarning({
   const isSaving =
     useIsMutating({ mutationKey: saveCrawlerCredentialMutationKey }) > 0;
 
-  const rerunMutation = useMutation({
-    mutationFn: () =>
-      startAudit({
-        data: {
-          projectId,
-          startUrl: audit.startUrl,
-          maxPages: audit.config.maxPages,
-          lighthouseStrategy: audit.config.lighthouseStrategy,
-          renderJavaScript: audit.config.renderJavaScript,
-        },
-      }),
-    onSuccess: (result) => {
-      void navigate({
-        to: "/p/$projectId/audit",
-        params: { projectId },
-        search: { auditId: result.auditId, tab: "issues" },
-      });
-    },
+  const rerunMutation = useRerunAudit({
+    projectId,
+    audit,
+    renderJavaScript: audit.config.renderJavaScript === true,
   });
 
   const rerunButton = (
-    <Button
-      variant="outline"
-      size="sm"
-      pending={rerunMutation.isPending}
-      disabled={isSaving}
+    <button
+      type="button"
+      className="o-btn o-btn-secondary o-sm"
+      disabled={rerunMutation.isPending || isSaving}
       onClick={() => rerunMutation.mutate()}
     >
-      {rerunMutation.isPending ? "開始しています…" : "監査を再実行"}
-    </Button>
+      {rerunMutation.isPending ? (
+        <Spinner size="xs" />
+      ) : (
+        <ArrowClockwiseIcon aria-hidden />
+      )}
+      Run again
+    </button>
   );
 
   // Until the list loads we can't tell which state applies; don't flash the
@@ -123,89 +102,100 @@ export function ShopifyCrawlWarning({
 
   if (liveCredential) {
     const signedAndStillLimited = liveCredential.id === usedCredentialId;
-    if (signedAndStillLimited && throttled && !audit.config.renderJavaScript) {
-      return (
-        <ShopifyRateLimitAlert
-          projectId={projectId}
-          startUrl={audit.startUrl}
-        />
-      );
-    }
-    return (
-      <Alert variant={signedAndStillLimited ? "warning" : "success"}>
-        {signedAndStillLimited ? <ShieldAlert /> : <ShieldCheck />}
-        <AlertDescription className="text-foreground">
-          {signedAndStillLimited ? (
-            <>
-              署名を使用しましたが、Shopifyによってクロールが制限されました。署名の対象が{" "}
-              <span className="font-mono">{host}</span>
-              であることを確認するには、次の画面でもう一度貼り付けてください：{" "}
-              <Link
-                to="/p/$projectId/settings/integrations"
-                params={{ projectId }}
-              >
-                プロジェクト設定
-              </Link>
-              。正しい場合もShopifyがこのストアを制限しています。時間をおくか、ページ数を減らして監査を再実行してください。
-            </>
-          ) : (
-            <>
-              クローラーアクセスを保存しました：{" "}
-              <span className="font-mono">{host}</span>
-              。使用するには監査を再実行してください。
-            </>
-          )}
-        </AlertDescription>
-        <div className="col-start-2 mt-2">{rerunButton}</div>
-      </Alert>
+    return signedAndStillLimited ? (
+      <Notice
+        icon={<ShieldWarningIcon />}
+        title="Shopify limited this crawl despite your signature"
+        actions={rerunButton}
+      >
+        To check that it was created for <code>{host}</code>, paste it again in{" "}
+        <Link
+          className="o-link"
+          to="/p/$projectId/settings/integrations"
+          params={{ projectId }}
+        >
+          プロジェクト設定
+        </Link>
+        . If it was, Shopify is still throttling this store: run the audit again
+        later or with fewer pages.
+      </Notice>
+    ) : (
+      <Notice
+        tone="ok"
+        icon={<ShieldCheckIcon />}
+        title={
+          <>
+            クローラーアクセスを保存しました： <code>{host}</code>
+          </>
+        }
+        actions={rerunButton}
+      >
+        Run the audit again to crawl with it.
+      </Notice>
     );
   }
 
+  const setupHint = canStoreCrawlerAccess ? null : (
+    <p>
+      A signature can't be saved here until crawler access is set up.{" "}
+      <CrawlerAccessSetupHint />
+    </p>
+  );
+
   return (
-    <Alert variant="warning">
-      <ShieldAlert />
-      <div className="min-w-0 space-y-3">
-        {expiredCredential?.expiresAt ? (
-          <>
-            <AlertTitle>このストアのShopify署名は期限切れです。</AlertTitle>
-            {setupHint}
-            <p className="text-muted-foreground">
-              有効期限：{" "}
-              {new Date(expiredCredential.expiresAt).toLocaleDateString()}, so
-              requests after that went out unsigned and Shopify limited them.
-              {canStoreCrawlerAccess
-                ? " Signatures can't be renewed: create a fresh one in Shopify admin and paste it below to replace the stored values."
-                : null}
-            </p>
-          </>
-        ) : (
-          <>
-            <AlertTitle>Shopifyによってクロールが制限されました。</AlertTitle>
-            {setupHint}
-            <p className="text-muted-foreground">
-              Shopify rate-limits crawlers it hasn't authorized, so parts of
-              this report are missing.
-              {canStoreCrawlerAccess
-                ? " If you own this store, authorizing OpenSEO takes about a minute."
-                : null}
-            </p>
-          </>
-        )}
-
-        {canStoreCrawlerAccess ? (
-          <>
-            <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-              <li>
-                In Shopify admin, go to Online Store &rarr; Preferences &rarr;
-                Crawler access and click Create signature.
-              </li>
-              <li>
-                ドメイン <span className="font-mono">{host}</span> and an expiry
-                (up to 3 months).
-              </li>
-              <li>2つの値を下に貼り付けます。</li>
-            </ol>
-
+    <Notice
+      icon={<ShieldWarningIcon />}
+      title={
+        expiredCredential?.expiresAt
+          ? "Your Shopify signature for this store has expired"
+          : "Shopify limited this crawl"
+      }
+      actions={
+        <>
+          {rerunButton}
+          <a
+            className="o-btn o-btn-quiet o-sm"
+            href={SHOPIFY_CRAWLER_ACCESS_DOC_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Shopifyのクローラーアクセスガイド
+          </a>
+        </>
+      }
+    >
+      {expiredCredential?.expiresAt ? (
+        <p>
+          有効期限：{" "}
+          {new Date(expiredCredential.expiresAt).toLocaleDateString()}, so
+          requests after that went out unsigned and Shopify limited them.
+          {canStoreCrawlerAccess
+            ? " Signatures can't be renewed: create a fresh one in Shopify admin and paste it below to replace the stored values."
+            : null}
+        </p>
+      ) : (
+        <p>
+          Shopify rate-limits crawlers it hasn't authorized, so parts of this
+          report are missing.
+          {canStoreCrawlerAccess
+            ? " If you own this store, authorizing OpenSEO takes about a minute."
+            : null}
+        </p>
+      )}
+      {setupHint}
+      {canStoreCrawlerAccess ? (
+        <>
+          <ol className="o-steps-list">
+            <li>
+              In Shopify admin, go to Online Store → Preferences → Crawler
+              access and click Create signature.
+            </li>
+            <li>
+              ドメイン <code>{host}</code> and an expiry (up to 3 months).
+            </li>
+            <li>2つの値を下に貼り付けます。</li>
+          </ol>
+          <div className="o-crawler-form">
             {/* Keyed by host: the report stays mounted when the audit changes. */}
             <CrawlerAccessForm
               key={host}
@@ -213,21 +203,9 @@ export function ShopifyCrawlWarning({
               initialHost={host}
               lockHost
             />
-          </>
-        ) : null}
-
-        <div className="flex flex-wrap items-center gap-4">
-          {rerunButton}
-          <a
-            className="text-primary underline underline-offset-3"
-            href={SHOPIFY_CRAWLER_ACCESS_DOC_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Shopifyのクローラーアクセスガイド
-          </a>
-        </div>
-      </div>
-    </Alert>
+          </div>
+        </>
+      ) : null}
+    </Notice>
   );
 }

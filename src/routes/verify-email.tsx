@@ -1,8 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/client/components/ui/button";
-import { Spinner } from "@/client/components/ui/spinner";
+import { Btn, Spinner } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthPageShell,
@@ -43,7 +42,7 @@ function getVerificationErrorMessage(error: string | undefined) {
       return "このアカウントが見つかりません。もう一度作成してください。";
     default:
       return error
-        ? "メールアドレスを確認できませんでした。新しいメールをリクエストして、もう一度お試しください。"
+        ? "We couldn't confirm this email. Request a new email and try again."
         : null;
   }
 }
@@ -63,29 +62,29 @@ function getVerifyEmailPageCopy({
 }) {
   if (!isHostedMode) {
     return {
-      title: "メールアドレスを確認",
-      helperText: "現在、メールアドレスの確認機能を利用できません。",
+      title: "Verify email",
+      helperText: "Email confirmation isn't available right now.",
     };
   }
 
   if (errorMessage) {
     return {
-      title: "メールアドレスを確認できませんでした",
+      title: "We couldn't confirm your email",
       helperText: undefined,
     };
   }
 
   if (isRedirecting) {
     return {
-      title: "メールアドレスを確認しました",
-      helperText: "確認が完了しました。アカウント画面へ移動します。",
+      title: "Email confirmed",
+      helperText: "You're all set. Taking you to your account now.",
     };
   }
 
   if (isPending) {
     return {
-      title: "メールアドレスを確認",
-      helperText: "メールアドレスの確認状況を確認しています。",
+      title: "Verify email",
+      helperText: "Checking your email confirmation.",
     };
   }
 
@@ -94,10 +93,10 @@ function getVerifyEmailPageCopy({
   // unverified hosted user would be bounced straight back by the verification
   // gate.
   return {
-    title: "メールアドレスを確認してください",
+    title: "Verify your email",
     helperText: email
-      ? `${email}に送信したリンクをクリックして、メールアドレスを確認してください。`
-      : "受信トレイを確認し、メールアドレス確認用のリンクを開いてください。",
+      ? `Click the link we sent to ${email} to verify your email.`
+      : "Check your inbox for the link to verify your email.",
   };
 }
 
@@ -176,7 +175,9 @@ function VerifyEmailPage() {
         callbackURL: callbackURL.toString(),
       });
       if (result.error) {
-        toast.error("確認メールを再送できませんでした。");
+        toast.error(
+          result.error.message || "確認メールを再送できませんでした。",
+        );
         return;
       }
       captureClientEvent("auth:verification_resend");
@@ -194,11 +195,11 @@ function VerifyEmailPage() {
         title={pageCopy.title}
         helperText={pageCopy.helperText}
         footer={
-          <p className="text-sm">
+          <p>
             <Link
               to="/sign-in"
               search={getSignInSearch(redirectTo)}
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="o-auth-link o-auth-link-quiet"
             >
               ログインへ戻る
             </Link>
@@ -206,21 +207,20 @@ function VerifyEmailPage() {
         }
       >
         {!isHostedMode ? null : errorMessage ? (
-          <p className="text-sm text-destructive">{errorMessage}</p>
+          <p className="o-auth-error">{errorMessage}</p>
         ) : isPending || isRedirecting ? (
           <div className="flex justify-center py-4">
-            <Spinner />
+            <Spinner label="読み込み中" />
           </div>
         ) : email ? (
-          <Button
-            type="button"
-            variant="secondary"
+          <Btn
+            size="lg"
             className="w-full"
             pending={isResending}
             onClick={() => void handleResend()}
           >
             {isResending ? "送信しています…" : "確認メールを再送"}
-          </Button>
+          </Btn>
         ) : null}
       </AuthPageCard>
     </AuthPageShell>

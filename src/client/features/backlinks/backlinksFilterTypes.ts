@@ -76,40 +76,6 @@ export const EMPTY_TOP_PAGES_FILTERS: TopPagesFilterValues = {
   maxRank: "",
 };
 
-export const BACKLINKS_FILTER_FIELDS = [
-  "include",
-  "exclude",
-  "minDomainRank",
-  "maxDomainRank",
-  "minLinkAuthority",
-  "maxLinkAuthority",
-  "minSpamScore",
-  "maxSpamScore",
-  "linkType",
-  "hideLost",
-  "hideBroken",
-] as const satisfies ReadonlyArray<keyof BacklinksTabFilterValues>;
-export const REFERRING_DOMAINS_FILTER_FIELDS = [
-  "include",
-  "exclude",
-  "minBacklinks",
-  "maxBacklinks",
-  "minRank",
-  "maxRank",
-  "minSpamScore",
-  "maxSpamScore",
-] as const satisfies ReadonlyArray<keyof ReferringDomainsFilterValues>;
-export const TOP_PAGES_FILTER_FIELDS = [
-  "include",
-  "exclude",
-  "minBacklinks",
-  "maxBacklinks",
-  "minReferringDomains",
-  "maxReferringDomains",
-  "minRank",
-  "maxRank",
-] as const satisfies ReadonlyArray<keyof TopPagesFilterValues>;
-
 export function countActiveFilters(values: Record<string, string>): number {
   return Object.values(values).filter((v) => v.trim() !== "").length;
 }
@@ -132,7 +98,7 @@ export function backlinksFilterBudgetError(
 ): string | null {
   const limit = backlinksFilterConditionLimit(scope, hideSpam);
   if (countFilterConditions(values) <= limit) return null;
-  return `この表示で指定できる絞り込み条件は${limit}件までです。絞り込みから条件を減らしてください${hideSpam ? "。または「高品質リンク」で「すべてのリンク（スパムを含む）」を選択してください" : ""}。入力した条件は保持されています。`;
+  return `These filters need more than the ${limit} conditions one request allows. Each word and each range counts as one. Remove some in Filters${hideSpam ? ", or turn off Hide likely spam" : ""}.`;
 }
 
 /**

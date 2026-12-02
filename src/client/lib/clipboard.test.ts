@@ -41,9 +41,9 @@ describe("copyTableToClipboard", () => {
   it("emits TSV with tab/newline separators and flattens them inside cells", async () => {
     const { written } = mockClipboard();
     await copyTableToClipboard(
-      ["Keyword", "Volume"],
+      ["キーワード", "検索ボリューム"],
       [
-        ["seo audit", 1200],
+        ["日本語の検索", 1200],
         ["one\ttwo\nthree", 800],
       ],
     );
@@ -63,7 +63,7 @@ describe("copyTableToClipboard", () => {
 
   it("sanitizes formula-injection cells with a leading apostrophe", async () => {
     const { written } = mockClipboard();
-    await copyTableToClipboard(["Keyword"], [['=HYPERLINK("evil")']]);
+    await copyTableToClipboard(["キーワード"], [['=HYPERLINK("evil")']]);
     // OWASP guard prefixes the cell with `'` so Sheets/Excel treat it as text.
     expect(written[0].plain).toContain("'=HYPERLINK");
     expect(written[0].html).toMatch(/<td>'=HYPERLINK/);
@@ -71,7 +71,7 @@ describe("copyTableToClipboard", () => {
 
   it("escapes HTML special characters in string cells", async () => {
     const { written } = mockClipboard();
-    await copyTableToClipboard(["Title"], [['<script>alert("x")</script>']]);
+    await copyTableToClipboard(["タイトル"], [['<script>alert("x")</script>']]);
     expect(written[0].html).not.toContain("<script>");
     expect(written[0].html).toContain("&lt;script&gt;");
   });

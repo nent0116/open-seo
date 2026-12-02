@@ -10,7 +10,7 @@ import { autumn } from "@/server/billing/autumn";
 // route asks them to reload. Delete this once those tabs are gone.
 async function handleAutumnRequest(request: Request) {
   if (!isHostedAuthMode(env.AUTH_MODE)) {
-    return new Response("Not found", {
+    return new Response("見つかりません", {
       status: 404,
     });
   }

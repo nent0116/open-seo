@@ -1,12 +1,12 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
+import { Btn } from "@/client/components/optic";
 import {
   AuthPageCard,
   AuthPageShell,
   authRedirectSearchSchema,
 } from "@/client/features/auth/AuthPage";
+import { Note } from "@/client/features/settings/optic/layout";
 import { getFormError } from "@/client/lib/forms";
 import { authClient } from "@/lib/auth-client";
 import { isHostedClientAuthMode, usesBetterAuthClient } from "@/lib/auth-mode";
@@ -52,7 +52,8 @@ function ForgotPasswordPage() {
         if (result.error) {
           formApi.setErrorMap({
             onSubmit: {
-              form: "再設定メールを送信できませんでした。",
+              form:
+                result.error.message || "再設定メールを送信できませんでした。",
               fields: {},
             },
           });
@@ -99,11 +100,11 @@ function ForgotPasswordPage() {
                       : "現在、パスワードの再設定を利用できません。"
               }
               footer={
-                <p className="text-sm">
+                <p>
                   <Link
                     to="/sign-in"
                     search={getSignInSearch(redirectTo)}
-                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    className="o-auth-link o-auth-link-quiet"
                   >
                     ログインへ戻る
                   </Link>
@@ -111,12 +112,11 @@ function ForgotPasswordPage() {
               }
             >
               {isSuccess ? (
-                <Alert variant="success">
-                  <AlertDescription>
-                    次のメールアドレスのアカウントが存在する場合：{" "}
-                    {submittedEmail}。まもなくパスワード再設定の案内が届きます。
-                  </AlertDescription>
-                </Alert>
+                <Note tone="ok">
+                  If an account exists for {submittedEmail}, you'll receive
+                  password reset instructions shortly. Don't see it? Check your
+                  spam folder.
+                </Note>
               ) : (
                 <form.AppForm>
                   <form.Form className="space-y-4">
@@ -134,19 +134,17 @@ function ForgotPasswordPage() {
                     </form.AppField>
 
                     {errorMessage ? (
-                      <Alert variant="destructive">
-                        <AlertDescription>{errorMessage}</AlertDescription>
-                      </Alert>
+                      <Note tone="bad">{errorMessage}</Note>
                     ) : null}
-                    <Button
+                    <Btn
                       type="submit"
-                      variant="secondary"
+                      size="lg"
                       className="w-full"
                       pending={isSubmitting}
                       disabled={!isHostedMode}
                     >
                       {isSubmitting ? "送信しています…" : "再設定リンクを送信"}
-                    </Button>
+                    </Btn>
                   </form.Form>
                 </form.AppForm>
               )}

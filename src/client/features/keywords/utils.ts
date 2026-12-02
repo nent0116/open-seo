@@ -30,16 +30,3 @@ export function parseTerms(value: string): string[] {
     .map((term) => term.trim())
     .filter(Boolean);
 }
-
-export function formatNumber(value: number | null | undefined): string {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("ja-JP").format(value);
-}
-
-export function formatCompactNumber(value: number | null | undefined): string {
-  if (value == null) return "-";
-  return new Intl.NumberFormat("ja-JP", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
-}

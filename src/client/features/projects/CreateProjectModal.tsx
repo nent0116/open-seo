@@ -5,15 +5,7 @@ import { revalidateLogic } from "@tanstack/react-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { Button } from "@/client/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/client/components/ui/dialog";
-import { FieldDescription } from "@/client/components/ui/field";
+import { Btn, GlassDialog } from "@/client/components/optic";
 import {
   getLastProjectId,
   setLastProjectId,
@@ -114,19 +106,14 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
   });
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !createMutation.isPending) onClose();
-      }}
+    <GlassDialog
+      title="New project"
+      busy={createMutation.isPending}
+      onClose={onClose}
     >
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
-        <form.AppForm>
-          <form.Form className="flex flex-col gap-4">
-            <DialogHeader>
-              <DialogTitle>新しいプロジェクト</DialogTitle>
-            </DialogHeader>
-
+      <form.AppForm>
+        <form.Form>
+          <div className="o-ws-fields">
             <form.AppField name="name">
               {(field) => (
                 <field.TextField
@@ -134,34 +121,31 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
                   placeholder="例：株式会社サンプル"
                   maxLength={120}
                   required
+                  autoFocus
                 />
               )}
             </form.AppField>
 
-            <p className="text-sm text-muted-foreground">
-              {isEveryAppClientAuthMode()
-                ? "Adding your website starts a 50-page site audit."
-                : "Adding your website starts a 50-page scan with JavaScript rendering. Rendering uses your credits."}
-            </p>
             <form.AppField name="domain">
               {(field) => (
                 <field.TextField
                   label={
                     <>
-                      ドメイン{" "}
-                      <span className="font-normal text-muted-foreground">
-                        （任意）
-                      </span>
+                      Website<span className="o-ws-opt">optional</span>
                     </>
                   }
-                  description="プロジェクト作成後にSearch Consoleの連携と順位計測を設定できます。"
+                  description={
+                    isEveryAppClientAuthMode()
+                      ? "Adding your website starts a 50-page site audit."
+                      : "Adding your website starts a 50-page scan with JavaScript rendering. Rendering uses your credits."
+                  }
                   placeholder="example.com"
                   maxLength={255}
                 />
               )}
             </form.AppField>
 
-            <div className="flex flex-col gap-2">
+            <div className="o-ws-market-field">
               <form.Field name="market">
                 {(field) => (
                   <ProjectMarketFields
@@ -170,25 +154,30 @@ export function CreateProjectModal({ onClose }: { onClose: () => void }) {
                   />
                 )}
               </form.Field>
-              <FieldDescription>
+              <p className="o-ws-hint">
                 キーワード、検索結果、ドメインのデータには、個別に指定しない限りこの国と言語が使われます。後からプロジェクト設定で変更できます。
-              </FieldDescription>
+              </p>
             </div>
+          </div>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={onClose}
-                disabled={createMutation.isPending}
-              >
-                キャンセル
-              </Button>
-              <form.SubmitButton>プロジェクトを作成</form.SubmitButton>
-            </DialogFooter>
-          </form.Form>
-        </form.AppForm>
-      </DialogContent>
-    </Dialog>
+          <div className="o-dialog-actions">
+            <Btn
+              variant="quiet"
+              onClick={onClose}
+              disabled={createMutation.isPending}
+            >
+              キャンセル
+            </Btn>
+            <form.Subscribe selector={(state) => state.isSubmitting}>
+              {(isSubmitting) => (
+                <Btn type="submit" variant="primary" pending={isSubmitting}>
+                  プロジェクトを作成
+                </Btn>
+              )}
+            </form.Subscribe>
+          </div>
+        </form.Form>
+      </form.AppForm>
+    </GlassDialog>
   );
 }

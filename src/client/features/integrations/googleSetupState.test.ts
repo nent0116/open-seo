@@ -111,7 +111,7 @@ it.each(["gsc", "ga4"] as const)(
   "does not automatically open property editing for a %s viewer",
   (surface) => {
     const html = renderSetup(surface, true, false, false);
-    expect(html).not.toContain("プロパティを選択…");
+    expect(html).not.toContain("プロパティを選択");
     expect(html).not.toContain("プロパティを保存");
     expect(html).toContain("Googleアカウントを管理");
   },
@@ -124,9 +124,9 @@ describe("onboarding connection actions", () => {
     });
     expect(html).toContain("プロパティを選択");
     expect(html).not.toContain("Googleとの連携状況を確認できませんでした。");
-    expect(html.match(/保存して続ける/g)).toHaveLength(1);
-    expect(html.match(/今はスキップ/g)).toHaveLength(1);
-    expect(html.match(/ 戻る<\/button>/g)).toHaveLength(1);
+    expect(html.match(/Save and continue/g)).toHaveLength(1);
+    expect(html.match(/Skip for now/g)).toHaveLength(1);
+    expect(html.match(/>Back<\/button>/g)).toHaveLength(1);
   });
 
   it("keeps a saved connection usable after a failed refetch", () => {
@@ -134,7 +134,7 @@ describe("onboarding connection actions", () => {
       connectionError: "refetch",
     });
     expect(html).toContain("https://example.com/");
-    expect(html).toMatch(/>続ける[ <]/);
+    expect(html).toMatch(/>Continue[ <]/);
     expect(html).not.toContain("保存して続ける");
   });
 
@@ -143,9 +143,9 @@ describe("onboarding connection actions", () => {
       connectionError: "initial",
     });
     expect(html).toContain("Googleとの連携状況を確認できませんでした。");
-    expect(html).toContain("再試行");
+    expect(html).toContain(">Retry</button>");
     expect(html).not.toContain("プロパティを選択");
-    expect(html).toMatch(/disabled=""[^>]*>保存して続ける/);
+    expect(html).toMatch(/disabled=""[^>]*>Save and continue/);
   });
 });
 

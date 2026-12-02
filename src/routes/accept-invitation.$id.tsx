@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Spinner } from "@/client/components/Spinner";
-import { Alert, AlertDescription } from "@/client/components/ui/alert";
-import { Button } from "@/client/components/ui/button";
+import { cn } from "cn";
+import { Btn, btnClass, Spinner } from "@/client/components/optic";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { AuthPageCard, AuthPageShell } from "@/client/features/auth/AuthPage";
+import { Note } from "@/client/features/settings/optic/layout";
 import { clearLastProjectId } from "@/client/lib/active-project";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { authClient, signOutAndRedirect, useSession } from "@/lib/auth-client";
@@ -28,7 +28,7 @@ function AcceptInvitationPage() {
   return (
     <AuthPageShell>
       {isSessionPending ? (
-        <Spinner />
+        <Spinner label="読み込み中" />
       ) : session?.user ? (
         <InvitationCard invitationId={id} userEmail={session.user.email} />
       ) : (
@@ -46,28 +46,26 @@ function SignedOutInvitationCard({ invitationId }: { invitationId: string }) {
 
   return (
     <AuthPageCard title="招待が届いています">
-      <p className="text-sm text-muted-foreground">
+      <p className="o-auth-text">
         You&rsquo;ve been invited to join an organization on OpenSEO. Sign in
         with the email address that received the invitation, or create an
         account with it, to accept.
       </p>
-      <div className="space-y-2">
-        <Button
-          nativeButton={false}
-          render={<Link to="/sign-up" search={{ redirect }} />}
-          variant="secondary"
-          className="w-full"
+      <div className="flex flex-col gap-2">
+        <Link
+          to="/sign-up"
+          search={{ redirect }}
+          className={cn(btnClass("secondary", "lg"), "w-full")}
         >
           アカウントを作成
-        </Button>
-        <Button
-          nativeButton={false}
-          render={<Link to="/sign-in" search={{ redirect }} />}
-          variant="ghost"
-          className="w-full"
+        </Link>
+        <Link
+          to="/sign-in"
+          search={{ redirect }}
+          className={cn(btnClass("quiet", "lg"), "w-full")}
         >
           ログイン
-        </Button>
+        </Link>
       </div>
     </AuthPageCard>
   );
@@ -159,7 +157,7 @@ function InvitationCard({
     return (
       <AuthPageCard title="招待を確認しています…">
         <div className="flex justify-center py-4">
-          <Spinner />
+          <Spinner label="読み込み中" />
         </div>
       </AuthPageCard>
     );
@@ -168,20 +166,17 @@ function InvitationCard({
   if (invitationQuery.isError) {
     return (
       <AuthPageCard title="この招待は利用できません">
-        <p className="text-sm text-muted-foreground">
-          この招待は期限切れ、取り消し済み、または別のメールアドレス宛ての可能性があります。現在のログイン：{" "}
-          <span className="font-medium" data-ph-mask>
-            {userEmail}
-          </span>
-          。
+        <p className="o-auth-text">
+          This invitation may have expired, been canceled, or belong to a
+          different email address. You&rsquo;re signed in as{" "}
+          <b data-ph-mask>{userEmail}</b>.
         </p>
-        <p className="text-sm text-muted-foreground">
+        <p className="o-auth-text">
           別のメールアドレス宛ての場合はログアウトし、そのアドレスでログインし直してください。それ以外の場合は、メンバーに招待の再送を依頼してください。
         </p>
-        <div className="space-y-2">
-          <Button
-            type="button"
-            variant="secondary"
+        <div className="flex flex-col gap-2">
+          <Btn
+            size="lg"
             className="w-full"
             onClick={() => {
               // Signs out, then lands on sign-in with a redirect back to this
@@ -190,15 +185,10 @@ function InvitationCard({
             }}
           >
             別のアカウントを使用
-          </Button>
-          <Button
-            nativeButton={false}
-            render={<Link to="/" />}
-            variant="ghost"
-            className="w-full"
-          >
+          </Btn>
+          <Link to="/" className={cn(btnClass("quiet", "lg"), "w-full")}>
             ダッシュボードへ
-          </Button>
+          </Link>
         </div>
       </AuthPageCard>
     );
@@ -207,63 +197,44 @@ function InvitationCard({
   if (declined) {
     return (
       <AuthPageCard title="招待を辞退しました">
-        <p className="text-sm text-muted-foreground">
+        <p className="o-auth-text">
           次の組織への招待を辞退しました：{" "}
-          <span className="font-medium">
-            {invitationQuery.data.organizationName}
-          </span>
-          。
+          <b>{invitationQuery.data.organizationName}</b>.
         </p>
-        <Button
-          nativeButton={false}
-          render={<Link to="/" />}
-          variant="ghost"
-          className="w-full"
-        >
+        <Link to="/" className={cn(btnClass("quiet", "lg"), "w-full")}>
           ダッシュボードへ
-        </Button>
+        </Link>
       </AuthPageCard>
     );
   }
 
   return (
     <AuthPageCard title="組織に参加">
-      <p className="text-sm text-muted-foreground">
-        <span className="font-medium" data-ph-mask>
-          {invitationQuery.data.inviterEmail}
-        </span>{" "}
-        から次の組織へ招待されています：{" "}
-        <span className="font-medium">
-          {invitationQuery.data.organizationName}
-        </span>{" "}
-        （OpenSEO）
+      <p className="o-auth-text">
+        <b data-ph-mask>{invitationQuery.data.inviterEmail}</b> invited you to
+        join <b>{invitationQuery.data.organizationName}</b> on OpenSEO.
       </p>
-      {actionError ? (
-        <Alert variant="destructive">
-          <AlertDescription>{actionError}</AlertDescription>
-        </Alert>
-      ) : null}
-      <div className="space-y-2">
-        <Button
-          type="button"
-          variant="secondary"
+      {actionError ? <Note tone="bad">{actionError}</Note> : null}
+      <div className="flex flex-col gap-2">
+        <Btn
+          size="lg"
           className="w-full"
           pending={pendingAction === "accept"}
           disabled={pendingAction !== null}
           onClick={() => void handleAccept()}
         >
           {pendingAction === "accept" ? "参加しています…" : "招待を承諾"}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
+        </Btn>
+        <Btn
+          variant="quiet"
+          size="lg"
           className="w-full"
           pending={pendingAction === "decline"}
           disabled={pendingAction !== null}
           onClick={() => void handleDecline()}
         >
           {pendingAction === "decline" ? "辞退しています…" : "辞退"}
-        </Button>
+        </Btn>
       </div>
     </AuthPageCard>
   );

@@ -1,10 +1,8 @@
 import * as React from "react";
 import { projectsQueryOptions } from "@/client/features/projects/projectQueries";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
 import { GoogleGlyph } from "@/client/features/gsc/GoogleGlyph";
-import { QueryError } from "@/client/components/QueryState";
-import { Spinner } from "@/client/components/Spinner";
+import { Btn } from "@/client/components/optic";
 import { GoogleLinkErrorAlert } from "@/client/features/integrations/GoogleLinkErrorAlert";
 import {
   GooglePropertyPicker,
@@ -21,9 +19,9 @@ import {
 import { hasNoGscWebsites } from "@/client/features/integrations/GscPropertySetupHelp";
 import { getErrorCode } from "@/client/lib/error-messages";
 import { captureClientEvent } from "@/client/lib/posthog";
-import { Button } from "@/client/components/ui/button";
-import { Spinner as SpinnerIcon } from "@/client/components/ui/spinner";
+import { OnboardingWait } from "@/client/features/onboarding/OnboardingWait";
 import { WizardFooter } from "@/client/features/onboarding/WizardFooter";
+import { LoadError, Note } from "@/client/features/settings/optic/layout";
 
 const GRANT_STATUS_KEY = ["gscGrantStatus"];
 
@@ -45,10 +43,8 @@ export function SearchConsoleOnboardingStep(props: NavigationProps) {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Google Search Consoleを連携
-        </h1>
-        <p className="mt-3 text-sm text-muted-foreground">
+        <h1 className="o-ob-title">Google Search Consoleを連携</h1>
+        <p className="o-ob-lede">
           Google検索からサイトへの流入につながる検索語句を確認できます。
         </p>
       </div>
@@ -58,14 +54,14 @@ export function SearchConsoleOnboardingStep(props: NavigationProps) {
       ) : (
         <>
           {projectsQuery.isError ? (
-            <QueryError
+            <LoadError
               error={projectsQuery.error}
               fallback="プロジェクトを読み込めませんでした。"
               onRetry={() => void projectsQuery.refetch()}
-              isRetrying={projectsQuery.isFetching}
+              retrying={projectsQuery.isFetching}
             />
           ) : (
-            <Spinner size="sm" label="確認しています…" />
+            <OnboardingWait />
           )}
           <WizardFooter
             onBack={props.onBack}
@@ -162,23 +158,18 @@ function GscConnect({
   return (
     <fieldset disabled={busy} className="min-w-0">
       {connectionQuery.isLoading ? (
-        <Spinner size="sm" label="確認しています…" />
+        <OnboardingWait />
       ) : connectionQuery.isError && !connection ? (
-        <QueryError
+        <LoadError
           fallback="Googleとの連携状況を確認できませんでした。"
           onRetry={() => void connectionQuery.refetch()}
-          isRetrying={connectionQuery.isFetching}
+          retrying={connectionQuery.isFetching}
         />
       ) : connected ? (
-        <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/10 p-3.5 text-sm">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-success/20 text-success">
-            <Check className="size-3.5" />
-          </span>
-          <span className="min-w-0 text-foreground/80">
-            連携先：{" "}
-            <span className="font-mono break-all">{connection?.property}</span>.
-          </span>
-        </div>
+        <Note tone="ok">
+          連携先：{" "}
+          <span className="font-mono break-all">{connection?.property}</span>.
+        </Note>
       ) : (
         <div className="space-y-4">
           <GoogleLinkErrorAlert provider="gsc" />
@@ -216,21 +207,14 @@ function GscConnect({
               onReconnect={handleConnect}
             />
           ) : (
-            <Button
-              type="button"
-              variant="outline"
-              className="h-auto gap-2.5 bg-card px-4 py-2.5 font-semibold shadow-sm hover:bg-background hover:shadow dark:border-border dark:bg-card dark:hover:bg-background"
+            <Btn
+              size="lg"
               onClick={handleConnect}
-              disabled={linking}
-              aria-busy={linking}
+              pending={linking}
+              icon={<GoogleGlyph />}
             >
-              {linking ? (
-                <SpinnerIcon />
-              ) : (
-                <GoogleGlyph className="size-[18px]" />
-              )}
               {linking ? "Googleを開いています…" : "Googleと連携"}
-            </Button>
+            </Btn>
           )}
         </div>
       )}
