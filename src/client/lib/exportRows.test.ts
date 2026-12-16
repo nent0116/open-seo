@@ -3,7 +3,11 @@ import { toast } from "sonner";
 import { downloadFile } from "@/client/lib/download";
 import { exportTableToSheets } from "@/client/lib/exportToSheets";
 import { captureClientEvent } from "@/client/lib/posthog";
-import { exportRows, type ExportFormat } from "./exportRows";
+import {
+  fetchAllExportRows,
+  exportRows,
+  type ExportFormat,
+} from "./exportRows";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("@/client/lib/download", () => ({ downloadFile: vi.fn() }));
@@ -61,4 +65,65 @@ describe("exportRows", () => {
       });
     },
   );
+});
+
+describe("fetchAllExportRows", () => {
+  it("rejects overlapping pages even when the total matches", async () => {
+    const pages = [
+      { rows: ["a", "b"], hasMore: true, totalCount: 3 },
+      { rows: ["b"], hasMore: false, totalCount: 3 },
+    ];
+    await expect(
+      fetchAllExportRows(async (page) => pages[page - 1], {
+        pageSize: 2,
+        signal: new AbortController().signal,
+        onProgress: vi.fn(),
+        rowKey: (domain) => domain,
+      }),
+    ).rejects.toThrow("ページ間でデータが重複");
+  });
+
+  it("rejects a short intermediate page before skipping a fixed offset", async () => {
+    const fetchPage = vi.fn(async () => ({
+      rows: [1],
+      hasMore: true,
+      totalCount: 3,
+    }));
+    await expect(
+      fetchAllExportRows(fetchPage, {
+        pageSize: 2,
+        signal: new AbortController().signal,
+        onProgress: vi.fn(),
+      }),
+    ).rejects.toThrow("取得件数が一致しません");
+    expect(fetchPage).toHaveBeenCalledOnce();
+  });
+
+  it("checks the first known total even when the last page omits it", async () => {
+    const pages = [
+      { rows: [1, 2], hasMore: true, totalCount: 4 },
+      { rows: [3], hasMore: false, totalCount: null },
+    ];
+    await expect(
+      fetchAllExportRows(async (page) => pages[page - 1]),
+    ).rejects.toThrow("取得件数が一致しません");
+  });
+
+  it("reports completed rows and stops if cancelled during the next request", async () => {
+    const controller = new AbortController();
+    const onProgress = vi.fn();
+    const fetchPage = vi.fn(async (page: number) => {
+      if (page === 2) controller.abort();
+      return { rows: [page], hasMore: page < 3 };
+    });
+    await expect(
+      fetchAllExportRows(fetchPage, {
+        pageSize: 1,
+        signal: controller.signal,
+        onProgress,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(onProgress).toHaveBeenCalledExactlyOnceWith(1);
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
 });

@@ -199,15 +199,161 @@ it("does not fall back to target spam score for referring domains", async () => 
   expect(domains.rows[0]?.spamScore).toBeNull();
 });
 
+const rankedBacklinks = {
+  ...pageInputDefaults,
+  target: "example.com",
+  sortField: "rank",
+} as const;
+
+it("buys only missing pages when exporting after browsing and exporting again", async () => {
+  mockTarget();
+  const page = (n: number) =>
+    service.profileBacklinksPage(
+      {
+        ...rankedBacklinks,
+        page: n,
+      },
+      billingCustomer,
+    );
+  for (const n of [1, 3, 2]) {
+    backlinksRowsMock.mockResolvedValueOnce({
+      items: [{ domain_from: `source${n}.org` }],
+      totalCount: 201,
+      searchAfterToken: `after-${n}`,
+    });
+  }
+  await page(1);
+  await page(3);
+  for (let run = 0; run < 2; run++) {
+    for (const n of [1, 2, 3]) {
+      const result = await page(n);
+      expect(result.rows[0].domainFrom).toBe(`source${n}.org`);
+    }
+  }
+  expect(backlinksRowsMock).toHaveBeenCalledTimes(3);
+  expect(backlinksRowsMock.mock.calls[2][0]).toMatchObject({
+    searchAfterToken: "after-1",
+  });
+});
+
+it("continues beyond the offset limit with the previous cached cursor", async () => {
+  mockTarget();
+  const input = {
+    ...rankedBacklinks,
+    pageSize: 200,
+  } as const;
+  backlinksRowsMock
+    .mockResolvedValueOnce({
+      items: [],
+      totalCount: 20201,
+      searchAfterToken: "previous",
+    })
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "last.org" }],
+      totalCount: 20201,
+    });
+  await service.profileBacklinksPage({ ...input, page: 101 }, billingCustomer);
+  const last = await service.profileBacklinksPage(
+    { ...input, page: 102 },
+    billingCustomer,
+  );
+  expect(last.hasMore).toBe(false);
+  expect(backlinksRowsMock.mock.calls[1][0]).toMatchObject({
+    searchAfterToken: "previous",
+  });
+  expect(backlinksRowsMock.mock.calls[1][0]).not.toHaveProperty("offset");
+});
+
+it("stops before a paid request if the required continuation is unavailable", async () => {
+  mockTarget();
+  await expect(
+    service.profileBacklinksPage(
+      {
+        ...rankedBacklinks,
+        page: 102,
+        pageSize: 200,
+      },
+      billingCustomer,
+    ),
+  ).rejects.toThrow("Missing backlink cursor");
+  expect(backlinksRowsMock).not.toHaveBeenCalled();
+});
+
+it("rejects a repeated cursor before caching an unfinished page", async () => {
+  mockTarget();
+  const input = rankedBacklinks;
+  const page = {
+    items: [{ domain_from: "source.org" }],
+    totalCount: 201,
+    searchAfterToken: "stuck",
+  };
+  backlinksRowsMock.mockResolvedValueOnce(page).mockResolvedValueOnce(page);
+  await service.profileBacklinksPage(input, billingCustomer);
+  await expect(
+    service.profileBacklinksPage({ ...input, page: 2 }, billingCustomer),
+  ).rejects.toThrow("Repeated backlink cursor");
+  expect(cache.size).toBe(1);
+});
+
+it("reuses referring domain and top page results on repeated exports", async () => {
+  mockTarget();
+  const input = {
+    ...pageInputDefaults,
+    target: "example.com",
+    sortField: "backlinks",
+  } as const;
+  referringDomainsMock.mockResolvedValueOnce({
+    items: [{ domain: "source.org" }],
+    totalCount: 1,
+  });
+  domainPagesMock.mockResolvedValueOnce({
+    items: [{ page: "example.com" }],
+    totalCount: 1,
+  });
+  for (let run = 0; run < 2; run++) {
+    await service.profileReferringDomainsPage(input, billingCustomer);
+    await service.profileTopPagesPage(input, billingCustomer);
+  }
+  expect(referringDomainsMock).toHaveBeenCalledOnce();
+  expect(domainPagesMock).toHaveBeenCalledOnce();
+});
+
+it("replaces the first page and stops serving or repurchasing obsolete pages after refresh", async () => {
+  mockTarget();
+  const page = (number: number, refresh = false) =>
+    service.profileBacklinksPage(
+      {
+        ...rankedBacklinks,
+        page: number,
+        refresh,
+      },
+      billingCustomer,
+    );
+  const old = { items: [{ domain_from: "old.org" }], totalCount: 101 };
+  backlinksRowsMock
+    .mockResolvedValueOnce(old)
+    .mockResolvedValueOnce(old)
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "new.org" }],
+      totalCount: 1,
+    });
+  await page(1);
+  await page(2);
+  await page(1, true);
+  expect((await page(1)).rows[0].domainFrom).toBe("new.org");
+  expect(await page(2)).toMatchObject({
+    totalCount: 1,
+    rows: [],
+    hasMore: false,
+  });
+  expect(backlinksRowsMock).toHaveBeenCalledTimes(3);
+});
+
 it("keeps page cache entries isolated per page, organization, and scope", async () => {
   mockTarget();
   backlinksRowsMock.mockResolvedValue({ items: [], totalCount: 0 });
 
-  const input = {
-    ...pageInputDefaults,
-    target: "example.com",
-    sortField: "rank",
-  } as const;
+  const input = rankedBacklinks;
 
   await service.profileBacklinksPage(input, billingCustomer);
   await service.profileBacklinksPage(input, billingCustomer);

@@ -1,5 +1,12 @@
-import { useMemo, type ReactNode } from "react";
-import { exportRows } from "@/client/lib/exportRows";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  ExportConsistencyError,
+  exportRows,
+  type ExportControls,
+} from "@/client/lib/exportRows";
 import {
   copyLines,
   ExportMenu,
@@ -27,7 +34,7 @@ import { FilterControls } from "./FilterControls";
 import { DOMAIN_GROUPS, LINK_GROUPS, PAGE_GROUPS } from "./filterGroups";
 import { LinksTable } from "./LinksTable";
 import { PagesTable } from "./PagesTable";
-import { plural, rowNoun } from "./shared";
+import { rowNoun } from "./shared";
 import { ResultsBody, ResultsFooter, type ResultsStatus } from "./ResultsBody";
 
 const VIEW_LABEL: Record<BacklinksTab, string> = {
@@ -48,6 +55,8 @@ export function ResultsPanel({
   rows,
   targetHost,
   exportTarget,
+  exportKey,
+  fetchAllTabRows,
   filters,
   sort,
   onSort,
@@ -68,6 +77,8 @@ export function ResultsPanel({
   rows: BacklinksTabRows;
   targetHost: string;
   exportTarget: string;
+  exportKey: string;
+  fetchAllTabRows: (controls: ExportControls) => Promise<BacklinksTabRows>;
   filters: BacklinksFiltersState;
   sort: GridSort;
   onSort: (field: string) => void;
@@ -101,6 +112,42 @@ export function ResultsPanel({
     () => buildBacklinksTabExport({ tab, rows }),
     [tab, rows],
   );
+  const exportOptions = {
+    feature: `backlinks_${tab}`,
+    filename: buildBacklinksTabFilename(tab, exportTarget),
+  };
+  const controller = useRef<AbortController | null>(null);
+  const [exportedCount, setExportedCount] = useState(0);
+  useEffect(() => {
+    return () => controller.current?.abort();
+  }, [exportKey]);
+
+  const exportAll = useMutation({
+    mutationKey: ["backlinksExport", exportKey],
+    mutationFn: async (controls: ExportControls) => {
+      const allRows = await fetchAllTabRows(controls);
+      controls.signal.throwIfAborted();
+      await exportRows({
+        ...exportOptions,
+        format: "csv",
+        ...buildBacklinksTabExport({ tab, rows: allRows }),
+      });
+    },
+    retry: false,
+    onError: (error, { signal }) => {
+      if (signal.aborted || error instanceof ExportConsistencyError) return;
+      toast.error(getStandardErrorMessage(error, "全件を出力できませんでした"));
+    },
+  });
+  function startExport(refresh: boolean) {
+    controller.current = new AbortController();
+    setExportedCount(0);
+    exportAll.mutate({
+      signal: controller.current.signal,
+      refresh,
+      onProgress: setExportedCount,
+    });
+  }
   const shown = status.hasRows ? exportTable.rows.length : 0;
   const limit = (hideSpam: boolean) =>
     backlinksFilterConditionLimit(scope, tab === "backlinks" && hideSpam);
@@ -142,33 +189,57 @@ export function ResultsPanel({
               ]}
             />
           ) : null}
-          <ExportMenu
-            disabled={shown === 0}
-            label={`Export ${fmtInt(shown)} ${plural(shown, noun)} on this page`}
-            onExport={(format) =>
-              void exportRows({
-                format,
-                feature: `backlinks_${tab}`,
-                ...exportTable,
-                filename: buildBacklinksTabFilename(tab, exportTarget),
-              })
-            }
-            onCopy={() =>
-              void copyLines(
-                exportTable.rows
-                  .map((row) => row[0])
-                  .filter(
-                    (value): value is string => typeof value === "string",
-                  ),
-                tab === "pages"
-                  ? { one: "URL", many: "URLs" }
-                  : { one: "domain", many: "domains" },
-              )
-            }
-            copyLabel={tab === "pages" ? "Copy URLs" : "Copy domains"}
-          />
+          {exportAll.isPending ? (
+            <button
+              type="button"
+              className="o-btn o-btn-secondary o-sm"
+              onClick={() => controller.current?.abort()}
+            >
+              {fmtInt(exportedCount)}件取得済み・キャンセル
+            </button>
+          ) : (
+            <ExportMenu
+              disabled={shown === 0 || status.refreshing}
+              label={`現在のページ（${fmtInt(shown)}件）`}
+              onExportAllCsv={() => startExport(false)}
+              onExport={(format) =>
+                void exportRows({ format, ...exportOptions, ...exportTable })
+              }
+              onCopy={() =>
+                void copyLines(
+                  exportTable.rows
+                    .map((row) => row[0])
+                    .filter(
+                      (value): value is string => typeof value === "string",
+                    ),
+                  tab === "pages"
+                    ? { one: "URL", many: "URLs" }
+                    : { one: "domain", many: "domains" },
+                )
+              }
+              copyLabel={tab === "pages" ? "Copy URLs" : "Copy domains"}
+            />
+          )}
         </div>
       </header>
+      {exportAll.error instanceof ExportConsistencyError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
+        >
+          <span>
+            {exportAll.error.message}
+            CSVは保存されていません。全件を再取得すると追加のAPI利用料が発生します。
+          </span>
+          <button
+            type="button"
+            className="o-btn o-btn-secondary o-sm"
+            onClick={() => startExport(true)}
+          >
+            最新データを再取得してCSV出力
+          </button>
+        </div>
+      ) : null}
       {chips ? <div className="o-filters bl-chips">{chips}</div> : null}
     </>
   );

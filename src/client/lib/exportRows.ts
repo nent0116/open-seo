@@ -7,6 +7,60 @@ import { copyText } from "@/client/lib/clipboard";
 
 export type ExportFormat = "csv" | "excel" | "json" | "copy-json" | "sheets";
 
+export class ExportConsistencyError extends Error {}
+
+export type ExportControls = {
+  refresh?: boolean;
+  signal: AbortSignal;
+  onProgress: (count: number) => void;
+};
+
+export async function fetchAllExportRows<T>(
+  fetchPage: (
+    page: number,
+  ) => Promise<{ rows: T[]; hasMore: boolean; totalCount?: number | null }>,
+  options?: ExportControls & {
+    pageSize: number;
+    expectedTotal?: number | null;
+    rowKey?: (row: T) => string | null | undefined;
+  },
+) {
+  const rows: T[] = [];
+  const seen = new Set<string>();
+  let expected = options?.expectedTotal ?? undefined;
+  for (let page = 1; ; page++) {
+    options?.signal.throwIfAborted();
+    const result = await fetchPage(page);
+    options?.signal.throwIfAborted();
+    expected ??= result.totalCount ?? undefined;
+    rows.push(...result.rows);
+
+    // Fixed-offset pagination skips rows after a short non-final page.
+    if (
+      (result.hasMore && options && result.rows.length !== options.pageSize) ||
+      (result.totalCount != null && result.totalCount !== expected) ||
+      (!result.hasMore && expected != null && rows.length !== expected)
+    ) {
+      throw new ExportConsistencyError("取得件数が一致しません。");
+    }
+    // Only compare pages. Identical links within one provider response can be legitimate.
+    if (options?.rowKey) {
+      const keys = result.rows.map(options.rowKey);
+      for (const key of keys) {
+        if (key && seen.has(key)) {
+          throw new ExportConsistencyError("ページ間でデータが重複しました。");
+        }
+      }
+      for (const key of keys) {
+        if (key) seen.add(key);
+      }
+    }
+    options?.onProgress(rows.length);
+    if (!result.hasMore) return rows;
+    if (!result.rows.length) throw new Error("全件を取得できませんでした。");
+  }
+}
+
 /**
  * One entry point for every table export, so each format shares the empty
  * check and the analytics event.

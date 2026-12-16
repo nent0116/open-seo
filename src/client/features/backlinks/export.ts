@@ -1,8 +1,30 @@
+import {
+  fetchAllExportRows,
+  type ExportControls,
+} from "@/client/lib/exportRows";
 import type { CsvValue } from "@/client/lib/csv";
 import type {
+  BacklinksRow,
   BacklinksSearchState,
   BacklinksTabRows,
 } from "./backlinksPageTypes";
+
+export function fetchBacklinkExportRows(
+  fetchPage: (page: number) => Promise<{
+    rows: BacklinksRow[];
+    totalCount: number | null;
+    hasMore: boolean;
+  }>,
+  mode: "one_per_domain" | "as_is",
+  options: ExportControls & { pageSize: number },
+) {
+  return fetchAllExportRows(fetchPage, {
+    ...options,
+    // DataForSEO returns one representative link per source page in as_is mode.
+    rowKey: (row) =>
+      mode === "one_per_domain" ? row.domainFrom?.toLowerCase() : row.urlFrom,
+  });
+}
 
 /** Builds the export table for the active tab, matching the on-screen table. */
 export function buildBacklinksTabExport(args: {

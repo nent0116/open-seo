@@ -34,6 +34,7 @@ const FORMATS: Record<
 export function ExportMenu({
   label,
   onExport,
+  onExportAllCsv,
   formats = ["csv", "excel", "sheets"],
   onCopy,
   copyLabel = "コピー",
@@ -43,6 +44,7 @@ export function ExportMenu({
   label: string;
   onExport: (format: Format) => void;
   formats?: Format[];
+  onExportAllCsv?: () => void;
   /** Adds a copy item under a separator. */
   onCopy?: () => void;
   copyLabel?: string;
@@ -78,6 +80,18 @@ export function ExportMenu({
         sideOffset={trigger === "dock" ? 12 : 8}
         className="w-60 p-1.5"
       >
+        {onExportAllCsv ? (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>全件（未取得分のみAPI利用）</DropdownMenuLabel>
+              <DropdownMenuItem onClick={onExportAllCsv}>
+                <DownloadSimpleIcon aria-hidden />
+                {FORMATS.csv.label}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuGroup>
           <DropdownMenuLabel>{label}</DropdownMenuLabel>
           {formats.map((format) => {

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/lib/runtime-env", () => ({
@@ -146,6 +147,29 @@ describe("fetchBacklinksSummary", () => {
     expect(JSON.parse(body)).toMatchObject([
       { target: "example.com", include_subdomains: false },
     ]);
+  });
+
+  it("uses the returned cursor instead of an out-of-range offset", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        okResponse([{ search_after_token: "next", items: [] }]),
+      )
+      .mockResolvedValueOnce(okResponse([]));
+    const input = { target: "example.com", limit: 200 };
+    const { data } = await fetchBacklinksRows(input);
+    await fetchBacklinksRows({
+      ...input,
+      offset: 20200,
+      searchAfterToken: data.searchAfterToken,
+    });
+    const payload = z.tuple([z.record(z.string(), z.unknown())]);
+    const requests = vi.mocked(fetch).mock.calls.map(([, init]) => {
+      const body = init?.body;
+      if (typeof body !== "string")
+        throw new Error("Expected a JSON request body");
+      return payload.parse(JSON.parse(body))[0];
+    });
+    expect(requests[1]).toEqual({ ...requests[0], search_after_token: "next" });
   });
 
   it.each([undefined, false])(
