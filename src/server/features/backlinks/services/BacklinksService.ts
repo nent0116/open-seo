@@ -1,3 +1,4 @@
+import type { BacklinksCache } from "./backlinksCache";
 import { buildCacheKey, getCached, setCached } from "@/server/lib/r2-cache";
 import { normalizeBacklinksTarget } from "@/server/lib/dataforseo";
 import type {
@@ -9,7 +10,6 @@ import {
   profileBacklinksRowsPage,
   profileReferringDomainsPage,
   profileTopPagesPage,
-  type BacklinksCache,
   type BacklinksRowsPageServiceInput,
   type ReferringDomainsPageServiceInput,
   type TopPagesPageServiceInput,
@@ -82,16 +82,17 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       billingCustomer: BillingCustomerContext,
       options?: BacklinksSpamFilterOptions,
     ) {
-      const cacheKey = await buildPageCacheKey(
-        "backlinks:referring-domains-page",
-        input,
-        billingCustomer,
-        options,
-      );
+      const pageKey = (page: number) =>
+        buildPageCacheKey(
+          "backlinks:referring-domains-page",
+          { ...input, page },
+          billingCustomer,
+          options,
+        );
 
       return profileReferringDomainsPage(
         cache,
-        cacheKey,
+        pageKey,
         input,
         billingCustomer,
         options,
@@ -101,13 +102,14 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       input: TopPagesPageServiceInput,
       billingCustomer: BillingCustomerContext,
     ) {
-      const cacheKey = await buildPageCacheKey(
-        "backlinks:top-pages-page",
-        input,
-        billingCustomer,
-      );
+      const pageKey = (page: number) =>
+        buildPageCacheKey(
+          "backlinks:top-pages-page",
+          { ...input, page },
+          billingCustomer,
+        );
 
-      return profileTopPagesPage(cache, cacheKey, input, billingCustomer);
+      return profileTopPagesPage(cache, pageKey, input, billingCustomer);
     },
   } as const;
 }

@@ -60,7 +60,14 @@ export function BacklinksPage({
     [navigate],
   );
 
-  const data = useBacklinksPageData({ projectId, searchState, filters });
+  const onPageChange = (page: number) =>
+    updateSearch({ page: page === 1 ? undefined : page });
+  const data = useBacklinksPageData({
+    projectId,
+    searchState,
+    filters,
+    onPageChange,
+  });
 
   const domainExpansion = useBacklinksDomainExpansion({
     projectId,
@@ -226,9 +233,7 @@ export function BacklinksPage({
               includeSpam: spamHidden ? undefined : true,
             });
           }}
-          onPageChange={(nextPage) =>
-            updateSearch({ page: nextPage === 1 ? undefined : nextPage })
-          }
+          onPageChange={onPageChange}
           onPageSizeChange={(nextPageSize) =>
             updateSearch({
               size:

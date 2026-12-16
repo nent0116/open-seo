@@ -1,3 +1,10 @@
+import {
+  cacheValue,
+  readPage,
+  writePage,
+  type BacklinksCache,
+  type PageKey,
+} from "./backlinksCache";
 import { getDomain } from "tldts";
 import { z } from "zod";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
@@ -63,16 +70,9 @@ export type ReferringDomainsPageServiceInput = Omit<
 export type TopPagesPageServiceInput = Omit<TopPagesPageInput, "projectId">;
 
 const BACKLINKS_OVERVIEW_TTL_SECONDS = 6 * 60 * 60;
-const BACKLINKS_TAB_TTL_SECONDS = 6 * 60 * 60;
-
 const backlinksOverviewCacheSchema = z.object({
   overview: backlinksOverviewSchema,
 });
-
-export type BacklinksCache = {
-  get(key: string): Promise<unknown>;
-  set(key: string, data: unknown, ttlSeconds: number): Promise<void>;
-};
 
 type BacklinksDateRange = {
   dateFrom: string;
@@ -172,20 +172,18 @@ const cachedCursor = z.object({ searchAfterToken: z.string().min(1) });
 
 export async function profileBacklinksRowsPage(
   cache: BacklinksCache,
-  pageKey: (page: number) => Promise<string>,
+  pageKey: PageKey,
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
 ): Promise<BacklinksRowsPageResult> {
-  const cacheKey = await pageKey(input.page);
-  if (!input.refresh) {
-    const cached = backlinksRowsPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) {
-      return cached.data;
-    }
-  }
+  const cached = await readPage(
+    cache,
+    pageKey,
+    input,
+    backlinksRowsPageResultSchema,
+  );
+  if (cached) return cached;
 
   // Only trust a cursor stored for the preceding page of this exact query.
   // Direct page jumps and older cache entries can still use numbered offsets.
@@ -236,30 +234,27 @@ export async function profileBacklinksRowsPage(
   ) {
     throw new AppError("INTERNAL_ERROR", "Repeated backlink cursor");
   }
-  await cacheValue(
-    cache,
-    cacheKey,
-    { ...result, searchAfterToken: response.searchAfterToken },
-    BACKLINKS_TAB_TTL_SECONDS,
-  );
+  await writePage(cache, pageKey, input, {
+    ...result,
+    searchAfterToken: response.searchAfterToken,
+  });
   return result;
 }
 
 export async function profileReferringDomainsPage(
   cache: BacklinksCache,
-  cacheKey: string,
+  pageKey: PageKey,
   input: ReferringDomainsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
 ): Promise<ReferringDomainsPageResult> {
-  if (!input.refresh) {
-    const cached = referringDomainsPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) {
-      return cached.data;
-    }
-  }
+  const cached = await readPage(
+    cache,
+    pageKey,
+    input,
+    referringDomainsPageResultSchema,
+  );
+  if (cached) return cached;
 
   const dataforseo = createDataforseoClient(billingCustomer);
   const offset = (input.page - 1) * input.pageSize;
@@ -290,25 +285,24 @@ export async function profileReferringDomainsPage(
     rows: mapReferringDomainsRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await writePage(cache, pageKey, input, result);
 
   return result;
 }
 
 export async function profileTopPagesPage(
   cache: BacklinksCache,
-  cacheKey: string,
+  pageKey: PageKey,
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
 ): Promise<TopPagesPageResult> {
-  if (!input.refresh) {
-    const cached = topPagesPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) {
-      return cached.data;
-    }
-  }
+  const cached = await readPage(
+    cache,
+    pageKey,
+    input,
+    topPagesPageResultSchema,
+  );
+  if (cached) return cached;
 
   const dataforseo = createDataforseoClient(billingCustomer);
   const offset = (input.page - 1) * input.pageSize;
@@ -334,7 +328,7 @@ export async function profileTopPagesPage(
     rows: mapTopPagesRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  await writePage(cache, pageKey, input, result);
 
   return result;
 }
@@ -437,15 +431,4 @@ function buildOverviewResult(args: {
     })),
     fetchedAt: args.now.toISOString(),
   };
-}
-
-async function cacheValue(
-  cache: BacklinksCache,
-  key: string,
-  data: unknown,
-  ttlSeconds: number,
-) {
-  await cache.set(key, data, ttlSeconds).catch((error: unknown) => {
-    console.error("backlinks.cache-write failed:", error);
-  });
 }

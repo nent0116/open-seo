@@ -13,14 +13,21 @@ import { useBacklinksPageData } from "./useBacklinksPageData";
 
 vi.mock("@/serverFunctions/backlinks", () => ({ getBacklinksRows: vi.fn() }));
 
-function renderTable(client: QueryClient, page: number, pageSize: number) {
+function renderTable(
+  client: QueryClient,
+  page: number,
+  pageSize: number,
+  onPageChange: (page: number) => void = vi.fn(),
+  target = "example.com",
+) {
   let data!: ReturnType<typeof useBacklinksPageData>;
   function Table() {
     data = useBacklinksPageData({
       projectId: "project",
+      onPageChange,
       filters: useBacklinksFilters(),
       searchState: {
-        target: "example.com",
+        target,
         scope: "domain",
         tab: "backlinks",
         page,
@@ -94,3 +101,53 @@ it("only refreshes inconsistent results on request and reuses the corrected page
     [false, false, true, true],
   );
 });
+
+it("drops only obsolete blocks and returns to page four when 201 rows shrink to 200", async () => {
+  const client = new QueryClient();
+  const onPageChange = vi.fn();
+  const getRows = vi.mocked(getBacklinksRows);
+  getRows
+    .mockResolvedValueOnce(block(2, 201))
+    .mockResolvedValueOnce(block(2, 201))
+    .mockResolvedValueOnce(block(1, 202))
+    .mockResolvedValueOnce(block(1, 200));
+  const other = renderTable(client, 5, 50, vi.fn(), "other.org");
+  await other.rowsQuery.refetch();
+  const table = renderTable(client, 5, 50, onPageChange);
+  await table.rowsQuery.refetch();
+  await expect(table.fetchAllTabRows(controls)).rejects.toBeInstanceOf(
+    ExportConsistencyError,
+  );
+  expect(onPageChange).not.toHaveBeenCalled();
+
+  const fresh = await table.fetchAllTabRows({ ...controls, refresh: true });
+  expect(fresh.backlinks).toHaveLength(200);
+  expect(onPageChange).toHaveBeenCalledExactlyOnceWith(4);
+  const last = renderTable(client, 4, 50);
+  expect(last.rowsQuery.data?.rows.at(-1)?.domainFrom).toBe("source199.org");
+  expect(last.rowsQuery.data?.hasMore).toBe(false);
+  expect(renderTable(client, 5, 50).rowsQuery.data).toBeUndefined();
+  expect(
+    renderTable(client, 5, 50, vi.fn(), "other.org").rowsQuery.data?.totalCount,
+  ).toBe(201);
+  expect(await last.fetchAllTabRows(controls)).toEqual(fresh);
+  expect(getRows).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+  [150, 3],
+  [0, 1],
+])(
+  "clamps the displayed page within a block after refreshing to %i rows",
+  async (total, expectedPage) => {
+    const client = new QueryClient();
+    const onPageChange = vi.fn();
+    const table = renderTable(client, 4, 50, onPageChange);
+    vi.mocked(getBacklinksRows).mockResolvedValueOnce(block(1, total));
+    await table.fetchAllTabRows({ ...controls, refresh: true });
+    expect(onPageChange).toHaveBeenCalledExactlyOnceWith(expectedPage);
+    expect(
+      renderTable(client, expectedPage, 50).rowsQuery.data?.totalCount,
+    ).toBe(total);
+  },
+);

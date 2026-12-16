@@ -199,14 +199,18 @@ it("does not fall back to target spam score for referring domains", async () => 
   expect(domains.rows[0]?.spamScore).toBeNull();
 });
 
+const rankedBacklinks = {
+  ...pageInputDefaults,
+  target: "example.com",
+  sortField: "rank",
+} as const;
+
 it("buys only missing pages when exporting after browsing and exporting again", async () => {
   mockTarget();
   const page = (n: number) =>
     service.profileBacklinksPage(
       {
-        ...pageInputDefaults,
-        target: "example.com",
-        sortField: "rank",
+        ...rankedBacklinks,
         page: n,
       },
       billingCustomer,
@@ -235,9 +239,7 @@ it("buys only missing pages when exporting after browsing and exporting again", 
 it("continues beyond the offset limit with the previous cached cursor", async () => {
   mockTarget();
   const input = {
-    ...pageInputDefaults,
-    target: "example.com",
-    sortField: "rank",
+    ...rankedBacklinks,
     pageSize: 200,
   } as const;
   backlinksRowsMock
@@ -267,9 +269,7 @@ it("stops before a paid request if the required continuation is unavailable", as
   await expect(
     service.profileBacklinksPage(
       {
-        ...pageInputDefaults,
-        target: "example.com",
-        sortField: "rank",
+        ...rankedBacklinks,
         page: 102,
         pageSize: 200,
       },
@@ -281,11 +281,7 @@ it("stops before a paid request if the required continuation is unavailable", as
 
 it("rejects a repeated cursor before caching an unfinished page", async () => {
   mockTarget();
-  const input = {
-    ...pageInputDefaults,
-    target: "example.com",
-    sortField: "rank",
-  } as const;
+  const input = rankedBacklinks;
   const page = {
     items: [{ domain_from: "source.org" }],
     totalCount: 201,
@@ -322,41 +318,42 @@ it("reuses referring domain and top page results on repeated exports", async () 
   expect(domainPagesMock).toHaveBeenCalledOnce();
 });
 
-it("replaces cached data only on an explicit refresh", async () => {
+it("replaces the first page and stops serving or repurchasing obsolete pages after refresh", async () => {
   mockTarget();
-  const input = {
-    ...pageInputDefaults,
-    target: "example.com",
-    sortField: "rank",
-  } as const;
+  const page = (number: number, refresh = false) =>
+    service.profileBacklinksPage(
+      {
+        ...rankedBacklinks,
+        page: number,
+        refresh,
+      },
+      billingCustomer,
+    );
+  const old = { items: [{ domain_from: "old.org" }], totalCount: 101 };
   backlinksRowsMock
-    .mockResolvedValueOnce({
-      items: [{ domain_from: "old.org" }],
-      totalCount: 1,
-    })
+    .mockResolvedValueOnce(old)
+    .mockResolvedValueOnce(old)
     .mockResolvedValueOnce({
       items: [{ domain_from: "new.org" }],
       totalCount: 1,
     });
-  await service.profileBacklinksPage(input, billingCustomer);
-  await service.profileBacklinksPage(
-    { ...input, refresh: true },
-    billingCustomer,
-  );
-  const cached = await service.profileBacklinksPage(input, billingCustomer);
-  expect(cached.rows[0].domainFrom).toBe("new.org");
-  expect(backlinksRowsMock).toHaveBeenCalledTimes(2);
+  await page(1);
+  await page(2);
+  await page(1, true);
+  expect((await page(1)).rows[0].domainFrom).toBe("new.org");
+  expect(await page(2)).toMatchObject({
+    totalCount: 1,
+    rows: [],
+    hasMore: false,
+  });
+  expect(backlinksRowsMock).toHaveBeenCalledTimes(3);
 });
 
 it("keeps page cache entries isolated per page, organization, and scope", async () => {
   mockTarget();
   backlinksRowsMock.mockResolvedValue({ items: [], totalCount: 0 });
 
-  const input = {
-    ...pageInputDefaults,
-    target: "example.com",
-    sortField: "rank",
-  } as const;
+  const input = rankedBacklinks;
 
   await service.profileBacklinksPage(input, billingCustomer);
   await service.profileBacklinksPage(input, billingCustomer);
