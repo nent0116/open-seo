@@ -1,6 +1,8 @@
+import { fetchAllExportRows } from "@/client/lib/exportRows";
 import { useMemo } from "react";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import type {
+  BacklinksTabRows,
   BacklinksPageProps,
   BacklinksSearchState,
 } from "./backlinksPageTypes";
@@ -16,6 +18,7 @@ import {
 } from "@/serverFunctions/backlinks";
 import {
   BACKLINKS_DEFAULT_SORT,
+  BACKLINKS_PAGE_SIZES,
   backlinksRowsSortFieldSchema,
   referringDomainsSortFieldSchema,
   topPagesSortFieldSchema,
@@ -83,11 +86,20 @@ export function useBacklinksPageData({
     [searchState.scope, searchState.target],
   );
 
-  const { target, scope, tab, page, pageSize, sort, order, view } = searchState;
+  const {
+    target,
+    scope,
+    tab,
+    page: currentPage,
+    pageSize: currentPageSize,
+    sort,
+    order,
+    view,
+  } = searchState;
   const rowsMode = view === "all" ? "as_is" : "one_per_domain";
   const targetReady = Boolean(target);
   const baseQueryKeyParts = [projectId, scope, target] as const;
-  const pageInputBase = { projectId, target, scope, page, pageSize };
+  const pageInputBase = { projectId, target, scope };
   // Keep the current table on screen while paging, sorting or filtering the
   // same target. A new target shows the loading state instead. Each tab has
   // its own query, so switching tabs never shows another tab's rows.
@@ -123,12 +135,25 @@ export function useBacklinksPageData({
     scope,
     !searchState.includeSpam,
   );
+  const fetchRows = (page: number, pageSize: number) =>
+    getBacklinksRows({
+      data: {
+        ...pageInputBase,
+        page,
+        pageSize,
+        sortField: rowsSort.field,
+        sortOrder: rowsSort.order,
+        filters: rowsFilters,
+        mode: rowsMode,
+        hideSpam: !searchState.includeSpam,
+      },
+    });
   const rowsQuery = useQuery({
     queryKey: [
       "backlinksRows",
       ...baseQueryKeyParts,
-      page,
-      pageSize,
+      currentPage,
+      currentPageSize,
       rowsSort.field,
       rowsSort.order,
       rowsFilters,
@@ -140,17 +165,7 @@ export function useBacklinksPageData({
     // Over-budget filters never run the query, so no rows (and no export) may
     // stand in for them.
     placeholderData: rowsFilterError ? undefined : keepSameTarget,
-    queryFn: () =>
-      getBacklinksRows({
-        data: {
-          ...pageInputBase,
-          sortField: rowsSort.field,
-          sortOrder: rowsSort.order,
-          filters: rowsFilters,
-          mode: rowsMode,
-          hideSpam: !searchState.includeSpam,
-        },
-      }),
+    queryFn: () => fetchRows(currentPage, currentPageSize),
   });
 
   const domainsSort = toSort(
@@ -163,12 +178,23 @@ export function useBacklinksPageData({
     () => toReferringDomainsFiltersPayload(filters.domains.values),
     [filters.domains.values],
   );
+  const fetchDomains = (page: number, pageSize: number) =>
+    getBacklinksReferringDomains({
+      data: {
+        ...pageInputBase,
+        page,
+        pageSize,
+        sortField: domainsSort.field,
+        sortOrder: domainsSort.order,
+        filters: domainsFilters,
+      },
+    });
   const referringDomainsQuery = useQuery({
     queryKey: [
       "backlinksReferringDomains",
       ...baseQueryKeyParts,
-      page,
-      pageSize,
+      currentPage,
+      currentPageSize,
       domainsSort.field,
       domainsSort.order,
       domainsFilters,
@@ -176,15 +202,7 @@ export function useBacklinksPageData({
     enabled: targetReady && tab === "domains",
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
     placeholderData: keepSameTarget,
-    queryFn: () =>
-      getBacklinksReferringDomains({
-        data: {
-          ...pageInputBase,
-          sortField: domainsSort.field,
-          sortOrder: domainsSort.order,
-          filters: domainsFilters,
-        },
-      }),
+    queryFn: () => fetchDomains(currentPage, currentPageSize),
   });
 
   const pagesSort = toSort(
@@ -197,12 +215,23 @@ export function useBacklinksPageData({
     () => toTopPagesFiltersPayload(filters.pages.values),
     [filters.pages.values],
   );
+  const fetchPages = (page: number, pageSize: number) =>
+    getBacklinksTopPages({
+      data: {
+        ...pageInputBase,
+        page,
+        pageSize,
+        sortField: pagesSort.field,
+        sortOrder: pagesSort.order,
+        filters: pagesFilters,
+      },
+    });
   const topPagesQuery = useQuery({
     queryKey: [
       "backlinksTopPages",
       ...baseQueryKeyParts,
-      page,
-      pageSize,
+      currentPage,
+      currentPageSize,
       pagesSort.field,
       pagesSort.order,
       pagesFilters,
@@ -210,16 +239,26 @@ export function useBacklinksPageData({
     enabled: targetReady && tab === "pages",
     staleTime: BACKLINKS_QUERY_STALE_TIME_MS,
     placeholderData: keepSameTarget,
-    queryFn: () =>
-      getBacklinksTopPages({
-        data: {
-          ...pageInputBase,
-          sortField: pagesSort.field,
-          sortOrder: pagesSort.order,
-          filters: pagesFilters,
-        },
-      }),
+    queryFn: () => fetchPages(currentPage, currentPageSize),
   });
+
+  async function fetchAllTabRows(): Promise<BacklinksTabRows> {
+    const size = Math.max(...BACKLINKS_PAGE_SIZES);
+    return {
+      backlinks:
+        tab === "backlinks"
+          ? await fetchAllExportRows((page) => fetchRows(page, size))
+          : [],
+      referringDomains:
+        tab === "domains"
+          ? await fetchAllExportRows((page) => fetchDomains(page, size))
+          : [],
+      topPages:
+        tab === "pages"
+          ? await fetchAllExportRows((page) => fetchPages(page, size))
+          : [],
+    };
+  }
 
   const overviewErrorMessage = getBacklinksErrorMessage(
     overviewQuery.error,
@@ -240,6 +279,7 @@ export function useBacklinksPageData({
     );
 
   return {
+    fetchAllTabRows,
     activeTabErrorMessage,
     activeTabFilterError,
     activeTabQuery,

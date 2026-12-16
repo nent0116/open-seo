@@ -160,6 +160,7 @@ export function BacklinksPage({
       }}
       results={
         <ResultsPanel
+          fetchAllTabRows={data.fetchAllTabRows}
           tab={tab}
           scope={searchState.scope}
           allLinks={searchState.view === "all"}

@@ -34,6 +34,8 @@ const FORMATS: Record<
 export function ExportMenu({
   label,
   onExport,
+  onExportAllCsv,
+  exporting = false,
   formats = ["csv", "excel", "sheets"],
   onCopy,
   copyLabel = "コピー",
@@ -43,6 +45,8 @@ export function ExportMenu({
   label: string;
   onExport: (format: Format) => void;
   formats?: Format[];
+  onExportAllCsv?: () => void;
+  exporting?: boolean;
   /** Adds a copy item under a separator. */
   onCopy?: () => void;
   copyLabel?: string;
@@ -63,11 +67,11 @@ export function ExportMenu({
     );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled} render={triggerEl}>
+      <DropdownMenuTrigger disabled={disabled || exporting} render={triggerEl}>
         <DownloadSimpleIcon aria-hidden />
         {trigger === "icon" ? null : (
           <span className={trigger === "dock" ? "o-t" : "o-export-label"}>
-            エクスポート
+            {exporting ? "出力中…" : "エクスポート"}
           </span>
         )}
         {trigger === "button" ? <CaretDownIcon aria-hidden /> : null}
@@ -78,6 +82,18 @@ export function ExportMenu({
         sideOffset={trigger === "dock" ? 12 : 8}
         className="w-60 p-1.5"
       >
+        {onExportAllCsv ? (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>現在の条件に一致する全件</DropdownMenuLabel>
+              <DropdownMenuItem onClick={onExportAllCsv}>
+                <DownloadSimpleIcon aria-hidden />
+                {FORMATS.csv.label}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuGroup>
           <DropdownMenuLabel>{label}</DropdownMenuLabel>
           {formats.map((format) => {

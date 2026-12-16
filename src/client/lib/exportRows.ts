@@ -7,6 +7,18 @@ import { copyText } from "@/client/lib/clipboard";
 
 export type ExportFormat = "csv" | "excel" | "json" | "copy-json" | "sheets";
 
+export async function fetchAllExportRows<T>(
+  fetchPage: (page: number) => Promise<{ rows: T[]; hasMore: boolean }>,
+) {
+  const rows: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await fetchPage(page);
+    rows.push(...result.rows);
+    if (!result.hasMore) return rows;
+    if (!result.rows.length) throw new Error("全件を取得できませんでした。");
+  }
+}
+
 /**
  * One entry point for every table export, so each format shares the empty
  * check and the analytics event.

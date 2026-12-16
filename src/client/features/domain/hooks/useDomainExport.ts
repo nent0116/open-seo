@@ -2,7 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import type { CsvValue } from "@/client/lib/csv";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
-import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
+import {
+  fetchAllExportRows,
+  exportRows,
+  type ExportFormat,
+} from "@/client/lib/exportRows";
 
 type DomainExportOptions<T> = {
   fetchPage: (page: number) => Promise<{ rows: T[]; hasMore: boolean }>;
@@ -14,12 +18,7 @@ export async function exportDomainRows<T>(
   options: DomainExportOptions<T>,
   format: ExportFormat,
 ) {
-  const rows: T[] = [];
-  for (let page = 1; ; page++) {
-    const result = await options.fetchPage(page);
-    rows.push(...result.rows);
-    if (!result.hasMore) break;
-  }
+  const rows = await fetchAllExportRows(options.fetchPage);
 
   // Only prepare the export after every page succeeds; never export partial data.
   const exportInput = {

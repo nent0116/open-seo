@@ -1,3 +1,6 @@
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { useMemo, type ReactNode } from "react";
 import { exportRows } from "@/client/lib/exportRows";
 import {
@@ -27,7 +30,7 @@ import { FilterControls } from "./FilterControls";
 import { DOMAIN_GROUPS, LINK_GROUPS, PAGE_GROUPS } from "./filterGroups";
 import { LinksTable } from "./LinksTable";
 import { PagesTable } from "./PagesTable";
-import { plural, rowNoun } from "./shared";
+import { rowNoun } from "./shared";
 import { ResultsBody, ResultsFooter, type ResultsStatus } from "./ResultsBody";
 
 const VIEW_LABEL: Record<BacklinksTab, string> = {
@@ -48,6 +51,7 @@ export function ResultsPanel({
   rows,
   targetHost,
   exportTarget,
+  fetchAllTabRows,
   filters,
   sort,
   onSort,
@@ -68,6 +72,7 @@ export function ResultsPanel({
   rows: BacklinksTabRows;
   targetHost: string;
   exportTarget: string;
+  fetchAllTabRows: () => Promise<BacklinksTabRows>;
   filters: BacklinksFiltersState;
   sort: GridSort;
   onSort: (field: string) => void;
@@ -101,6 +106,24 @@ export function ResultsPanel({
     () => buildBacklinksTabExport({ tab, rows }),
     [tab, rows],
   );
+  const exportOptions = {
+    feature: `backlinks_${tab}`,
+    filename: buildBacklinksTabFilename(tab, exportTarget),
+  };
+  const exportAll = useMutation({
+    mutationFn: async () => {
+      const allRows = await fetchAllTabRows();
+      await exportRows({
+        ...exportOptions,
+        format: "csv",
+        ...buildBacklinksTabExport({ tab, rows: allRows }),
+      });
+    },
+    retry: false,
+    onError: (error) => {
+      toast.error(getStandardErrorMessage(error, "全件を出力できませんでした"));
+    },
+  });
   const shown = status.hasRows ? exportTable.rows.length : 0;
   const limit = (hideSpam: boolean) =>
     backlinksFilterConditionLimit(scope, tab === "backlinks" && hideSpam);
@@ -143,15 +166,12 @@ export function ResultsPanel({
             />
           ) : null}
           <ExportMenu
-            disabled={shown === 0}
-            label={`Export ${fmtInt(shown)} ${plural(shown, noun)} on this page`}
+            disabled={shown === 0 || status.refreshing}
+            exporting={exportAll.isPending}
+            label={`現在のページ（${fmtInt(shown)}件）`}
+            onExportAllCsv={() => exportAll.mutate()}
             onExport={(format) =>
-              void exportRows({
-                format,
-                feature: `backlinks_${tab}`,
-                ...exportTable,
-                filename: buildBacklinksTabFilename(tab, exportTarget),
-              })
+              void exportRows({ format, ...exportOptions, ...exportTable })
             }
             onCopy={() =>
               void copyLines(
