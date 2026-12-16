@@ -9,6 +9,7 @@ import { dataforseoPost } from "@/server/lib/dataforseo/core";
 import {
   assertOk,
   buildTaskBilling,
+  isRecord,
   parseTaskItems,
   parseTaskTotalCount,
   type DataforseoApiResponse,
@@ -209,7 +210,9 @@ export async function fetchBacklinksSummary(input: BacklinksRequest) {
 // module actually requests.
 export const BACKLINKS_DEFAULT_LIMIT = 100;
 
-export async function fetchBacklinksRows(input: BacklinksListRequest) {
+export async function fetchBacklinksRows(
+  input: BacklinksListRequest & { searchAfterToken?: string },
+) {
   const filters = combineFilters(
     input.filters,
     (input.hideSpam ?? true)
@@ -227,7 +230,9 @@ export async function fetchBacklinksRows(input: BacklinksListRequest) {
         ...buildCommonPayload(input),
         backlinks_status_type: input.status ?? "live",
         limit: input.limit ?? BACKLINKS_DEFAULT_LIMIT,
-        offset: input.offset,
+        ...(input.searchAfterToken
+          ? { search_after_token: input.searchAfterToken }
+          : { offset: input.offset }),
         order_by: input.orderBy ?? ["rank,desc"],
         mode: input.mode,
         ...(filters ? { filters } : {}),
@@ -239,8 +244,13 @@ export async function fetchBacklinksRows(input: BacklinksListRequest) {
     response,
     assertOptions("/v3/backlinks/backlinks/live"),
   );
+  const first = task.result?.[0];
+  const token = isRecord(first) ? first.search_after_token : undefined;
   return {
     data: {
+      ...(typeof token === "string" && token
+        ? { searchAfterToken: token }
+        : {}),
       items: parseTaskItems("backlinks-live", task, backlinksItemSchema),
       totalCount: parseTaskTotalCount(task),
     },

@@ -2,6 +2,7 @@ import {
   fetchAllExportRows,
   type ExportControls,
 } from "@/client/lib/exportRows";
+import { fetchBacklinkExportRows } from "./export";
 import { useMemo } from "react";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import type {
@@ -142,12 +143,14 @@ export function useBacklinksPageData({
     page: number,
     pageSize: number,
     exportControls?: ExportControls,
+    searchAfterToken?: string,
   ) =>
     getBacklinksRows({
       signal: exportControls?.signal,
       data: {
         ...pageInputBase,
         refresh: Boolean(exportControls),
+        searchAfterToken,
         page,
         pageSize,
         sortField: rowsSort.field,
@@ -271,27 +274,10 @@ export function useBacklinksPageData({
     return {
       backlinks:
         tab === "backlinks"
-          ? await fetchAllExportRows(
-              (page) => fetchRows(page, size, controls),
-              {
-                ...options,
-                rowKey: (row) => {
-                  if (rowsMode === "one_per_domain")
-                    return row.domainFrom?.toLowerCase();
-                  // One source can link to the same target with different anchors or attributes.
-                  return row.urlFrom && row.urlTo
-                    ? JSON.stringify([
-                        row.urlFrom,
-                        row.urlTo,
-                        row.anchor,
-                        row.itemType,
-                        row.isDofollow,
-                        row.relAttributes,
-                        row.firstSeen,
-                      ])
-                    : null;
-                },
-              },
+          ? await fetchBacklinkExportRows(
+              (page, token) => fetchRows(page, size, controls, token),
+              rowsMode,
+              options,
             )
           : [],
       referringDomains:

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { buildCsv } from "@/client/lib/csv";
 import type { BacklinksRow, ReferringDomainRow } from "./backlinksPageTypes";
-import { buildBacklinksTabFilename, buildBacklinksTabExport } from "./export";
+import {
+  fetchBacklinkExportRows,
+  buildBacklinksTabFilename,
+  buildBacklinksTabExport,
+} from "./export";
 
 function makeBacklinkRow(overrides: Partial<BacklinksRow> = {}): BacklinksRow {
   return {
@@ -115,4 +119,73 @@ describe("buildBacklinksTabExport", () => {
     );
     expect(content).toContain('"https://docs.example.com/start"');
   });
+});
+
+describe("fetchBacklinkExportRows", () => {
+  const options = {
+    pageSize: 1,
+    signal: new AbortController().signal,
+    onProgress: () => {},
+  };
+
+  it("continues past the provider offset limit using each previous token", async () => {
+    const totalCount = 20201;
+    const rows = await fetchBacklinkExportRows(
+      async (page, token) => {
+        expect(token).toBe(page === 1 ? undefined : String(page - 1));
+        const start = (page - 1) * 200;
+        return {
+          rows: Array.from(
+            { length: Math.min(200, totalCount - start) },
+            (_, i) => makeBacklinkRow({ domainFrom: `source${start + i}.org` }),
+          ),
+          totalCount,
+          hasMore: start + 200 < totalCount,
+          searchAfterToken: String(page),
+        };
+      },
+      "one_per_domain",
+      { ...options, pageSize: 200 },
+    );
+    expect(rows).toHaveLength(totalCount);
+    expect(rows.at(-1)?.domainFrom).toBe("source20200.org");
+  });
+
+  it("rejects a repeated source page even if the representative link changed", async () => {
+    await expect(
+      fetchBacklinkExportRows(
+        async (page) => ({
+          rows: [
+            makeBacklinkRow({
+              urlTo: `https://target.org/${page}`,
+              anchor: String(page),
+            }),
+          ],
+          totalCount: 2,
+          hasMore: page === 1,
+          searchAfterToken: "next",
+        }),
+        "as_is",
+        options,
+      ),
+    ).rejects.toThrow("ページ間でデータが重複");
+  });
+
+  it.each([undefined, "stuck"])(
+    "stops on a missing or repeated cursor (%s)",
+    async (token) => {
+      await expect(
+        fetchBacklinkExportRows(
+          async (page) => ({
+            rows: [makeBacklinkRow({ domainFrom: `source${page}.org` })],
+            totalCount: 3,
+            hasMore: page < 3,
+            searchAfterToken: token,
+          }),
+          "one_per_domain",
+          options,
+        ),
+      ).rejects.toThrow("被リンクの続きを取得できません");
+    },
+  );
 });

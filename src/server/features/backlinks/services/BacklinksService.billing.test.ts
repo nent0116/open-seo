@@ -225,6 +225,36 @@ it("refreshes a previously cached page on each export and updates the table cach
   expect(backlinksRowsMock).toHaveBeenCalledTimes(3);
 });
 
+it("keeps cursor pages separate from the numbered page cache", async () => {
+  mockTarget();
+  const input = {
+    ...pageInputDefaults,
+    target: "example.com",
+    sortField: "rank",
+    page: 102,
+    pageSize: 200,
+  } as const;
+  backlinksRowsMock
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "cursor.org" }],
+      totalCount: 20500,
+      searchAfterToken: "next",
+    })
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "table.org" }],
+      totalCount: 20500,
+    });
+  const exported = await service.profileBacklinksPage(
+    { ...input, refresh: true, searchAfterToken: "previous" },
+    billingCustomer,
+  );
+  expect(exported.searchAfterToken).toBe("next");
+  expect(backlinksRowsMock.mock.calls[0][0].searchAfterToken).toBe("previous");
+  expect(backlinksRowsMock.mock.calls[0][0]).not.toHaveProperty("offset");
+  const table = await service.profileBacklinksPage(input, billingCustomer);
+  expect(table.rows[0].domainFrom).toBe("table.org");
+});
+
 it("keeps page cache entries isolated per page, organization, and scope", async () => {
   mockTarget();
   backlinksRowsMock.mockResolvedValue({ items: [], totalCount: 0 });

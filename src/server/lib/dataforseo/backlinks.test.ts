@@ -148,6 +148,25 @@ describe("fetchBacklinksSummary", () => {
     ]);
   });
 
+  it("uses the returned cursor instead of an out-of-range offset", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(
+        okResponse([{ search_after_token: "next", items: [] }]),
+      )
+      .mockResolvedValueOnce(okResponse([]));
+    const input = { target: "example.com", limit: 200 };
+    const { data } = await fetchBacklinksRows(input);
+    await fetchBacklinksRows({
+      ...input,
+      offset: 20200,
+      searchAfterToken: data.searchAfterToken,
+    });
+    const requests = vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => JSON.parse(String(init?.body))[0]);
+    expect(requests[1]).toEqual({ ...requests[0], search_after_token: "next" });
+  });
+
   it.each([undefined, false])(
     "preserves user filters and pagination with hideSpam=%s",
     async (hideSpam) => {

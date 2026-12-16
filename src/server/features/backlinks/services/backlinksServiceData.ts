@@ -174,7 +174,7 @@ export async function profileBacklinksRowsPage(
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<BacklinksRowsPageResult> {
+): Promise<BacklinksRowsPageResult & { searchAfterToken?: string }> {
   if (!input.refresh) {
     const cached = backlinksRowsPageResultSchema.safeParse(
       await cache.get(cacheKey),
@@ -201,7 +201,9 @@ export async function profileBacklinksRowsPage(
     target: target.apiTarget,
     includeSubdomains: target.includeSubdomains,
     limit: input.pageSize,
-    offset,
+    ...(input.refresh && (input.page === 1 || input.searchAfterToken)
+      ? { searchAfterToken: input.searchAfterToken }
+      : { offset }),
     orderBy: buildBacklinksRowsOrderBy(input.sortField, input.sortOrder),
     filters: filters.length > 0 ? filters : undefined,
     mode: input.mode,
@@ -212,9 +214,14 @@ export async function profileBacklinksRowsPage(
     rows: mapBacklinksRows(response.items),
     totalCount: response.totalCount,
   });
-  await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
-
-  return result;
+  // A cursor is not part of the normal page cache key. Never cache a
+  // cursor response under a caller-supplied page number.
+  if (!input.refresh || !input.searchAfterToken) {
+    await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  }
+  return input.refresh && response.searchAfterToken
+    ? { ...result, searchAfterToken: response.searchAfterToken }
+    : result;
 }
 
 export async function profileReferringDomainsPage(

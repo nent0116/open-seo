@@ -174,6 +174,7 @@ const backlinksPageRequestBase = backlinksLookupSchema.extend({
 });
 
 export const backlinksRowsPageRequestSchema = backlinksPageRequestBase.extend({
+  searchAfterToken: z.string().min(1).optional(),
   hideSpam: z.boolean().optional(),
   sortField: backlinksRowsSortFieldSchema.default(
     BACKLINKS_DEFAULT_SORT.backlinks.field,

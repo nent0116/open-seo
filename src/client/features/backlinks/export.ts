@@ -1,8 +1,51 @@
+import {
+  fetchAllExportRows,
+  type ExportControls,
+} from "@/client/lib/exportRows";
 import type { CsvValue } from "@/client/lib/csv";
 import type {
+  BacklinksRow,
   BacklinksSearchState,
   BacklinksTabRows,
 } from "./backlinksPageTypes";
+
+export function fetchBacklinkExportRows(
+  fetchPage: (
+    page: number,
+    token?: string,
+  ) => Promise<{
+    rows: BacklinksRow[];
+    totalCount: number | null;
+    hasMore: boolean;
+    searchAfterToken?: string;
+  }>,
+  mode: "one_per_domain" | "as_is",
+  options: ExportControls & { pageSize: number },
+) {
+  let token: string | undefined;
+  const usedTokens = new Set<string>();
+  return fetchAllExportRows(
+    async (page) => {
+      const result = await fetchPage(page, token);
+      if (result.hasMore) {
+        token = result.searchAfterToken;
+        if (!token || usedTokens.has(token)) {
+          throw new Error(
+            "被リンクの続きを取得できません。再度エクスポートしてください。",
+          );
+        }
+        usedTokens.add(token);
+      }
+      return result;
+    },
+    {
+      ...options,
+      // DataForSEO returns one representative link per source page in as_is mode.
+      rowKey: (row) =>
+        mode === "one_per_domain" ? row.domainFrom?.toLowerCase() : row.urlFrom,
+    },
+  );
+}
 
 /** Builds the export table for the active tab, matching the on-screen table. */
 export function buildBacklinksTabExport(args: {
