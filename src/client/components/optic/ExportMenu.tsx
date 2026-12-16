@@ -35,7 +35,6 @@ export function ExportMenu({
   label,
   onExport,
   onExportAllCsv,
-  exporting = false,
   formats = ["csv", "excel", "sheets"],
   onCopy,
   copyLabel = "コピー",
@@ -46,7 +45,6 @@ export function ExportMenu({
   onExport: (format: Format) => void;
   formats?: Format[];
   onExportAllCsv?: () => void;
-  exporting?: boolean;
   /** Adds a copy item under a separator. */
   onCopy?: () => void;
   copyLabel?: string;
@@ -67,11 +65,11 @@ export function ExportMenu({
     );
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled || exporting} render={triggerEl}>
+      <DropdownMenuTrigger disabled={disabled} render={triggerEl}>
         <DownloadSimpleIcon aria-hidden />
         {trigger === "icon" ? null : (
           <span className={trigger === "dock" ? "o-t" : "o-export-label"}>
-            {exporting ? "出力中…" : "エクスポート"}
+            エクスポート
           </span>
         )}
         {trigger === "button" ? <CaretDownIcon aria-hidden /> : null}

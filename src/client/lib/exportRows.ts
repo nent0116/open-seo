@@ -7,13 +7,35 @@ import { copyText } from "@/client/lib/clipboard";
 
 export type ExportFormat = "csv" | "excel" | "json" | "copy-json" | "sheets";
 
+export type ExportControls = {
+  signal: AbortSignal;
+  onProgress: (count: number) => void;
+};
+
 export async function fetchAllExportRows<T>(
-  fetchPage: (page: number) => Promise<{ rows: T[]; hasMore: boolean }>,
+  fetchPage: (
+    page: number,
+  ) => Promise<{ rows: T[]; hasMore: boolean; totalCount?: number | null }>,
+  options?: ExportControls & { pageSize: number },
 ) {
   const rows: T[] = [];
+  let expected: number | undefined;
   for (let page = 1; ; page++) {
+    options?.signal.throwIfAborted();
     const result = await fetchPage(page);
+    options?.signal.throwIfAborted();
+    expected ??= result.totalCount ?? undefined;
     rows.push(...result.rows);
+
+    // Fixed-offset pagination skips rows after a short non-final page.
+    if (
+      (result.hasMore && options && result.rows.length !== options.pageSize) ||
+      (result.totalCount != null && result.totalCount !== expected) ||
+      (!result.hasMore && expected != null && rows.length !== expected)
+    ) {
+      throw new Error("取得件数が一致しません。再度エクスポートしてください。");
+    }
+    options?.onProgress(rows.length);
     if (!result.hasMore) return rows;
     if (!result.rows.length) throw new Error("全件を取得できませんでした。");
   }

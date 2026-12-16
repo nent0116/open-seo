@@ -1,4 +1,7 @@
-import { fetchAllExportRows } from "@/client/lib/exportRows";
+import {
+  fetchAllExportRows,
+  type ExportControls,
+} from "@/client/lib/exportRows";
 import { useMemo } from "react";
 import { useQuery, type QueryKey } from "@tanstack/react-query";
 import type {
@@ -135,8 +138,9 @@ export function useBacklinksPageData({
     scope,
     !searchState.includeSpam,
   );
-  const fetchRows = (page: number, pageSize: number) =>
+  const fetchRows = (page: number, pageSize: number, signal?: AbortSignal) =>
     getBacklinksRows({
+      signal,
       data: {
         ...pageInputBase,
         page,
@@ -178,8 +182,9 @@ export function useBacklinksPageData({
     () => toReferringDomainsFiltersPayload(filters.domains.values),
     [filters.domains.values],
   );
-  const fetchDomains = (page: number, pageSize: number) =>
+  const fetchDomains = (page: number, pageSize: number, signal?: AbortSignal) =>
     getBacklinksReferringDomains({
+      signal,
       data: {
         ...pageInputBase,
         page,
@@ -215,8 +220,9 @@ export function useBacklinksPageData({
     () => toTopPagesFiltersPayload(filters.pages.values),
     [filters.pages.values],
   );
-  const fetchPages = (page: number, pageSize: number) =>
+  const fetchPages = (page: number, pageSize: number, signal?: AbortSignal) =>
     getBacklinksTopPages({
+      signal,
       data: {
         ...pageInputBase,
         page,
@@ -242,20 +248,32 @@ export function useBacklinksPageData({
     queryFn: () => fetchPages(currentPage, currentPageSize),
   });
 
-  async function fetchAllTabRows(): Promise<BacklinksTabRows> {
+  async function fetchAllTabRows(
+    controls: ExportControls,
+  ): Promise<BacklinksTabRows> {
     const size = Math.max(...BACKLINKS_PAGE_SIZES);
+    const options = { ...controls, pageSize: size };
     return {
       backlinks:
         tab === "backlinks"
-          ? await fetchAllExportRows((page) => fetchRows(page, size))
+          ? await fetchAllExportRows(
+              (page) => fetchRows(page, size, controls.signal),
+              options,
+            )
           : [],
       referringDomains:
         tab === "domains"
-          ? await fetchAllExportRows((page) => fetchDomains(page, size))
+          ? await fetchAllExportRows(
+              (page) => fetchDomains(page, size, controls.signal),
+              options,
+            )
           : [],
       topPages:
         tab === "pages"
-          ? await fetchAllExportRows((page) => fetchPages(page, size))
+          ? await fetchAllExportRows(
+              (page) => fetchPages(page, size, controls.signal),
+              options,
+            )
           : [],
     };
   }

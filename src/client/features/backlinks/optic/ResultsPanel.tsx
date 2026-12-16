@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
-import { useMemo, type ReactNode } from "react";
-import { exportRows } from "@/client/lib/exportRows";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { exportRows, type ExportControls } from "@/client/lib/exportRows";
 import {
   copyLines,
   ExportMenu,
@@ -72,7 +72,7 @@ export function ResultsPanel({
   rows: BacklinksTabRows;
   targetHost: string;
   exportTarget: string;
-  fetchAllTabRows: () => Promise<BacklinksTabRows>;
+  fetchAllTabRows: (controls: ExportControls) => Promise<BacklinksTabRows>;
   filters: BacklinksFiltersState;
   sort: GridSort;
   onSort: (field: string) => void;
@@ -110,9 +110,19 @@ export function ResultsPanel({
     feature: `backlinks_${tab}`,
     filename: buildBacklinksTabFilename(tab, exportTarget),
   };
+  const controller = useRef<AbortController | null>(null);
+  const [exportedCount, setExportedCount] = useState(0);
+  useEffect(() => {
+    return () => controller.current?.abort();
+  }, [tab, scope, exportTarget]);
+
   const exportAll = useMutation({
-    mutationFn: async () => {
-      const allRows = await fetchAllTabRows();
+    mutationFn: async (signal: AbortSignal) => {
+      const allRows = await fetchAllTabRows({
+        signal,
+        onProgress: setExportedCount,
+      });
+      signal.throwIfAborted();
       await exportRows({
         ...exportOptions,
         format: "csv",
@@ -120,7 +130,8 @@ export function ResultsPanel({
       });
     },
     retry: false,
-    onError: (error) => {
+    onError: (error, signal) => {
+      if (signal.aborted) return;
       toast.error(getStandardErrorMessage(error, "全件を出力できませんでした"));
     },
   });
@@ -165,28 +176,41 @@ export function ResultsPanel({
               ]}
             />
           ) : null}
-          <ExportMenu
-            disabled={shown === 0 || status.refreshing}
-            exporting={exportAll.isPending}
-            label={`現在のページ（${fmtInt(shown)}件）`}
-            onExportAllCsv={() => exportAll.mutate()}
-            onExport={(format) =>
-              void exportRows({ format, ...exportOptions, ...exportTable })
-            }
-            onCopy={() =>
-              void copyLines(
-                exportTable.rows
-                  .map((row) => row[0])
-                  .filter(
-                    (value): value is string => typeof value === "string",
-                  ),
-                tab === "pages"
-                  ? { one: "URL", many: "URLs" }
-                  : { one: "domain", many: "domains" },
-              )
-            }
-            copyLabel={tab === "pages" ? "Copy URLs" : "Copy domains"}
-          />
+          {exportAll.isPending ? (
+            <button
+              type="button"
+              className="o-btn o-btn-secondary o-sm"
+              onClick={() => controller.current?.abort()}
+            >
+              {fmtInt(exportedCount)}件取得済み・キャンセル
+            </button>
+          ) : (
+            <ExportMenu
+              disabled={shown === 0 || status.refreshing}
+              label={`現在のページ（${fmtInt(shown)}件）`}
+              onExportAllCsv={() => {
+                controller.current = new AbortController();
+                setExportedCount(0);
+                exportAll.mutate(controller.current.signal);
+              }}
+              onExport={(format) =>
+                void exportRows({ format, ...exportOptions, ...exportTable })
+              }
+              onCopy={() =>
+                void copyLines(
+                  exportTable.rows
+                    .map((row) => row[0])
+                    .filter(
+                      (value): value is string => typeof value === "string",
+                    ),
+                  tab === "pages"
+                    ? { one: "URL", many: "URLs" }
+                    : { one: "domain", many: "domains" },
+                )
+              }
+              copyLabel={tab === "pages" ? "Copy URLs" : "Copy domains"}
+            />
+          )}
         </div>
       </header>
       {chips ? <div className="o-filters bl-chips">{chips}</div> : null}
