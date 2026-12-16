@@ -138,11 +138,16 @@ export function useBacklinksPageData({
     scope,
     !searchState.includeSpam,
   );
-  const fetchRows = (page: number, pageSize: number, signal?: AbortSignal) =>
+  const fetchRows = (
+    page: number,
+    pageSize: number,
+    exportControls?: ExportControls,
+  ) =>
     getBacklinksRows({
-      signal,
+      signal: exportControls?.signal,
       data: {
         ...pageInputBase,
+        refresh: Boolean(exportControls),
         page,
         pageSize,
         sortField: rowsSort.field,
@@ -182,11 +187,16 @@ export function useBacklinksPageData({
     () => toReferringDomainsFiltersPayload(filters.domains.values),
     [filters.domains.values],
   );
-  const fetchDomains = (page: number, pageSize: number, signal?: AbortSignal) =>
+  const fetchDomains = (
+    page: number,
+    pageSize: number,
+    exportControls?: ExportControls,
+  ) =>
     getBacklinksReferringDomains({
-      signal,
+      signal: exportControls?.signal,
       data: {
         ...pageInputBase,
+        refresh: Boolean(exportControls),
         page,
         pageSize,
         sortField: domainsSort.field,
@@ -220,11 +230,16 @@ export function useBacklinksPageData({
     () => toTopPagesFiltersPayload(filters.pages.values),
     [filters.pages.values],
   );
-  const fetchPages = (page: number, pageSize: number, signal?: AbortSignal) =>
+  const fetchPages = (
+    page: number,
+    pageSize: number,
+    exportControls?: ExportControls,
+  ) =>
     getBacklinksTopPages({
-      signal,
+      signal: exportControls?.signal,
       data: {
         ...pageInputBase,
+        refresh: Boolean(exportControls),
         page,
         pageSize,
         sortField: pagesSort.field,
@@ -257,22 +272,40 @@ export function useBacklinksPageData({
       backlinks:
         tab === "backlinks"
           ? await fetchAllExportRows(
-              (page) => fetchRows(page, size, controls.signal),
-              options,
+              (page) => fetchRows(page, size, controls),
+              {
+                ...options,
+                rowKey: (row) => {
+                  if (rowsMode === "one_per_domain")
+                    return row.domainFrom?.toLowerCase();
+                  // One source can link to the same target with different anchors or attributes.
+                  return row.urlFrom && row.urlTo
+                    ? JSON.stringify([
+                        row.urlFrom,
+                        row.urlTo,
+                        row.anchor,
+                        row.itemType,
+                        row.isDofollow,
+                        row.relAttributes,
+                        row.firstSeen,
+                      ])
+                    : null;
+                },
+              },
             )
           : [],
       referringDomains:
         tab === "domains"
           ? await fetchAllExportRows(
-              (page) => fetchDomains(page, size, controls.signal),
-              options,
+              (page) => fetchDomains(page, size, controls),
+              { ...options, rowKey: (row) => row.domain?.toLowerCase() },
             )
           : [],
       topPages:
         tab === "pages"
           ? await fetchAllExportRows(
-              (page) => fetchPages(page, size, controls.signal),
-              options,
+              (page) => fetchPages(page, size, controls),
+              { ...options, rowKey: (row) => row.page },
             )
           : [],
     };

@@ -68,6 +68,21 @@ describe("exportRows", () => {
 });
 
 describe("fetchAllExportRows", () => {
+  it("rejects overlapping pages even when the total matches", async () => {
+    const pages = [
+      { rows: ["a", "b"], hasMore: true, totalCount: 3 },
+      { rows: ["b"], hasMore: false, totalCount: 3 },
+    ];
+    await expect(
+      fetchAllExportRows(async (page) => pages[page - 1], {
+        pageSize: 2,
+        signal: new AbortController().signal,
+        onProgress: vi.fn(),
+        rowKey: (domain) => domain,
+      }),
+    ).rejects.toThrow("ページ間でデータが重複");
+  });
+
   it("rejects a short intermediate page before skipping a fixed offset", async () => {
     const fetchPage = vi.fn(async () => ({
       rows: [1],

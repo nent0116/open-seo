@@ -199,6 +199,32 @@ it("does not fall back to target spam score for referring domains", async () => 
   expect(domains.rows[0]?.spamScore).toBeNull();
 });
 
+it("refreshes a previously cached page on each export and updates the table cache", async () => {
+  mockTarget();
+  const input = {
+    ...pageInputDefaults,
+    target: "example.com",
+    sortField: "rank",
+  } as const;
+  for (const domain of ["old.org", "new.org", "retry.org"]) {
+    backlinksRowsMock.mockResolvedValueOnce({
+      items: [{ domain_from: domain }],
+      totalCount: 1,
+    });
+    const result = await service.profileBacklinksPage(
+      {
+        ...input,
+        refresh: domain !== "old.org",
+      },
+      billingCustomer,
+    );
+    expect(result.rows[0].domainFrom).toBe(domain);
+  }
+  const cached = await service.profileBacklinksPage(input, billingCustomer);
+  expect(cached.rows[0].domainFrom).toBe("retry.org");
+  expect(backlinksRowsMock).toHaveBeenCalledTimes(3);
+});
+
 it("keeps page cache entries isolated per page, organization, and scope", async () => {
   mockTarget();
   backlinksRowsMock.mockResolvedValue({ items: [], totalCount: 0 });

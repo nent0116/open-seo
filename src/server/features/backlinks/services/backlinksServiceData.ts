@@ -175,11 +175,11 @@ export async function profileBacklinksRowsPage(
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
 ): Promise<BacklinksRowsPageResult> {
-  const cached = backlinksRowsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
-  if (cached.success) {
-    return cached.data;
+  if (!input.refresh) {
+    const cached = backlinksRowsPageResultSchema.safeParse(
+      await cache.get(cacheKey),
+    );
+    if (cached.success) return cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -224,11 +224,11 @@ export async function profileReferringDomainsPage(
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
 ): Promise<ReferringDomainsPageResult> {
-  const cached = referringDomainsPageResultSchema.safeParse(
-    await cache.get(cacheKey),
-  );
-  if (cached.success) {
-    return cached.data;
+  if (!input.refresh) {
+    const cached = referringDomainsPageResultSchema.safeParse(
+      await cache.get(cacheKey),
+    );
+    if (cached.success) return cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -271,9 +271,11 @@ export async function profileTopPagesPage(
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
 ): Promise<TopPagesPageResult> {
-  const cached = topPagesPageResultSchema.safeParse(await cache.get(cacheKey));
-  if (cached.success) {
-    return cached.data;
+  if (!input.refresh) {
+    const cached = topPagesPageResultSchema.safeParse(
+      await cache.get(cacheKey),
+    );
+    if (cached.success) return cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);

@@ -16,9 +16,13 @@ export async function fetchAllExportRows<T>(
   fetchPage: (
     page: number,
   ) => Promise<{ rows: T[]; hasMore: boolean; totalCount?: number | null }>,
-  options?: ExportControls & { pageSize: number },
+  options?: ExportControls & {
+    pageSize: number;
+    rowKey?: (row: T) => string | null | undefined;
+  },
 ) {
   const rows: T[] = [];
+  const seen = new Set<string>();
   let expected: number | undefined;
   for (let page = 1; ; page++) {
     options?.signal.throwIfAborted();
@@ -34,6 +38,20 @@ export async function fetchAllExportRows<T>(
       (!result.hasMore && expected != null && rows.length !== expected)
     ) {
       throw new Error("取得件数が一致しません。再度エクスポートしてください。");
+    }
+    // Only compare pages. Identical links within one provider response can be legitimate.
+    if (options?.rowKey) {
+      const keys = result.rows.map(options.rowKey);
+      for (const key of keys) {
+        if (key && seen.has(key)) {
+          throw new Error(
+            "ページ間でデータが重複しました。再度エクスポートしてください。",
+          );
+        }
+      }
+      for (const key of keys) {
+        if (key) seen.add(key);
+      }
     }
     options?.onProgress(rows.length);
     if (!result.hasMore) return rows;
