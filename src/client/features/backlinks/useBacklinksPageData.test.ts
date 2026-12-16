@@ -157,3 +157,32 @@ it.each([
     ).toBe(total);
   },
 );
+
+it("keeps a shared page request alive when the export is canceled", async () => {
+  const client = new QueryClient();
+  const controller = new AbortController();
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const getRows = vi.mocked(getBacklinksRows);
+  getRows
+    .mockResolvedValueOnce(block(1, 401))
+    .mockImplementationOnce(async ({ signal }) => {
+      await pending;
+      signal?.throwIfAborted();
+      return block(2, 401);
+    });
+
+  const table = renderTable(client, 4, 50);
+  await table.rowsQuery.refetch();
+  const csv = table.fetchAllTabRows({ ...controls, signal: controller.signal });
+  await vi.waitFor(() => expect(getRows).toHaveBeenCalledTimes(2));
+  const visible = renderTable(client, 5, 50).rowsQuery.refetch();
+  controller.abort();
+  finish();
+
+  await expect(csv).rejects.toMatchObject({ name: "AbortError" });
+  expect((await visible).data?.rows[0].domainFrom).toBe("source200.org");
+  expect(getRows).toHaveBeenCalledTimes(2);
+});

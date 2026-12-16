@@ -292,6 +292,9 @@ export function useBacklinksPageData({
         ? undefined
         : activeTabQuery.data?.totalCount,
     };
+    // Normal requests can also be serving the table. Only explicit refreshes
+    // belong exclusively to the export and can abort their network request.
+    const requestControls = controls.refresh ? controls : undefined;
     async function getBlock<T>(query: {
       queryKey: QueryKey;
       queryFn: () => Promise<T>;
@@ -307,7 +310,7 @@ export function useBacklinksPageData({
       backlinks:
         tab === "backlinks"
           ? await fetchBacklinkExportRows(
-              (page) => getBlock(rowsOptions(page, controls)),
+              (page) => getBlock(rowsOptions(page, requestControls)),
               rowsMode,
               options,
             )
@@ -315,14 +318,14 @@ export function useBacklinksPageData({
       referringDomains:
         tab === "domains"
           ? await fetchAllExportRows(
-              (page) => getBlock(domainsOptions(page, controls)),
+              (page) => getBlock(domainsOptions(page, requestControls)),
               { ...options, rowKey: (row) => row.domain?.toLowerCase() },
             )
           : [],
       topPages:
         tab === "pages"
           ? await fetchAllExportRows(
-              (page) => getBlock(pagesOptions(page, controls)),
+              (page) => getBlock(pagesOptions(page, requestControls)),
               { ...options, rowKey: (row) => row.page },
             )
           : [],
