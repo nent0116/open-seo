@@ -322,6 +322,32 @@ it("reuses referring domain and top page results on repeated exports", async () 
   expect(domainPagesMock).toHaveBeenCalledOnce();
 });
 
+it("replaces cached data only on an explicit refresh", async () => {
+  mockTarget();
+  const input = {
+    ...pageInputDefaults,
+    target: "example.com",
+    sortField: "rank",
+  } as const;
+  backlinksRowsMock
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "old.org" }],
+      totalCount: 1,
+    })
+    .mockResolvedValueOnce({
+      items: [{ domain_from: "new.org" }],
+      totalCount: 1,
+    });
+  await service.profileBacklinksPage(input, billingCustomer);
+  await service.profileBacklinksPage(
+    { ...input, refresh: true },
+    billingCustomer,
+  );
+  const cached = await service.profileBacklinksPage(input, billingCustomer);
+  expect(cached.rows[0].domainFrom).toBe("new.org");
+  expect(backlinksRowsMock).toHaveBeenCalledTimes(2);
+});
+
 it("keeps page cache entries isolated per page, organization, and scope", async () => {
   mockTarget();
   backlinksRowsMock.mockResolvedValue({ items: [], totalCount: 0 });

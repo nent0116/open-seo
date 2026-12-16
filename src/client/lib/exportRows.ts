@@ -7,7 +7,10 @@ import { copyText } from "@/client/lib/clipboard";
 
 export type ExportFormat = "csv" | "excel" | "json" | "copy-json" | "sheets";
 
+export class ExportConsistencyError extends Error {}
+
 export type ExportControls = {
+  refresh?: boolean;
   signal: AbortSignal;
   onProgress: (count: number) => void;
 };
@@ -37,16 +40,14 @@ export async function fetchAllExportRows<T>(
       (result.totalCount != null && result.totalCount !== expected) ||
       (!result.hasMore && expected != null && rows.length !== expected)
     ) {
-      throw new Error("取得件数が一致しません。再度エクスポートしてください。");
+      throw new ExportConsistencyError("取得件数が一致しません。");
     }
     // Only compare pages. Identical links within one provider response can be legitimate.
     if (options?.rowKey) {
       const keys = result.rows.map(options.rowKey);
       for (const key of keys) {
         if (key && seen.has(key)) {
-          throw new Error(
-            "ページ間でデータが重複しました。再度エクスポートしてください。",
-          );
+          throw new ExportConsistencyError("ページ間でデータが重複しました。");
         }
       }
       for (const key of keys) {

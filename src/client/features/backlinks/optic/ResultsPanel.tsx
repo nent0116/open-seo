@@ -2,7 +2,11 @@ import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { exportRows, type ExportControls } from "@/client/lib/exportRows";
+import {
+  ExportConsistencyError,
+  exportRows,
+  type ExportControls,
+} from "@/client/lib/exportRows";
 import {
   copyLines,
   ExportMenu,
@@ -51,6 +55,7 @@ export function ResultsPanel({
   rows,
   targetHost,
   exportTarget,
+  exportKey,
   fetchAllTabRows,
   filters,
   sort,
@@ -72,6 +77,7 @@ export function ResultsPanel({
   rows: BacklinksTabRows;
   targetHost: string;
   exportTarget: string;
+  exportKey: string;
   fetchAllTabRows: (controls: ExportControls) => Promise<BacklinksTabRows>;
   filters: BacklinksFiltersState;
   sort: GridSort;
@@ -114,15 +120,13 @@ export function ResultsPanel({
   const [exportedCount, setExportedCount] = useState(0);
   useEffect(() => {
     return () => controller.current?.abort();
-  }, [tab, scope, exportTarget]);
+  }, [exportKey]);
 
   const exportAll = useMutation({
-    mutationFn: async (signal: AbortSignal) => {
-      const allRows = await fetchAllTabRows({
-        signal,
-        onProgress: setExportedCount,
-      });
-      signal.throwIfAborted();
+    mutationKey: ["backlinksExport", exportKey],
+    mutationFn: async (controls: ExportControls) => {
+      const allRows = await fetchAllTabRows(controls);
+      controls.signal.throwIfAborted();
       await exportRows({
         ...exportOptions,
         format: "csv",
@@ -130,11 +134,20 @@ export function ResultsPanel({
       });
     },
     retry: false,
-    onError: (error, signal) => {
-      if (signal.aborted) return;
+    onError: (error, { signal }) => {
+      if (signal.aborted || error instanceof ExportConsistencyError) return;
       toast.error(getStandardErrorMessage(error, "全件を出力できませんでした"));
     },
   });
+  function startExport(refresh: boolean) {
+    controller.current = new AbortController();
+    setExportedCount(0);
+    exportAll.mutate({
+      signal: controller.current.signal,
+      refresh,
+      onProgress: setExportedCount,
+    });
+  }
   const shown = status.hasRows ? exportTable.rows.length : 0;
   const limit = (hideSpam: boolean) =>
     backlinksFilterConditionLimit(scope, tab === "backlinks" && hideSpam);
@@ -188,11 +201,7 @@ export function ResultsPanel({
             <ExportMenu
               disabled={shown === 0 || status.refreshing}
               label={`現在のページ（${fmtInt(shown)}件）`}
-              onExportAllCsv={() => {
-                controller.current = new AbortController();
-                setExportedCount(0);
-                exportAll.mutate(controller.current.signal);
-              }}
+              onExportAllCsv={() => startExport(false)}
               onExport={(format) =>
                 void exportRows({ format, ...exportOptions, ...exportTable })
               }
@@ -213,6 +222,24 @@ export function ResultsPanel({
           )}
         </div>
       </header>
+      {exportAll.error instanceof ExportConsistencyError ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm"
+        >
+          <span>
+            {exportAll.error.message}
+            CSVは保存されていません。全件を再取得すると追加のAPI利用料が発生します。
+          </span>
+          <button
+            type="button"
+            className="o-btn o-btn-secondary o-sm"
+            onClick={() => startExport(true)}
+          >
+            最新データを再取得してCSV出力
+          </button>
+        </div>
+      ) : null}
       {chips ? <div className="o-filters bl-chips">{chips}</div> : null}
     </>
   );
