@@ -102,37 +102,43 @@ it("only refreshes inconsistent results on request and reuses the corrected page
   );
 });
 
-it("drops only obsolete blocks and returns to page four when 201 rows shrink to 200", async () => {
-  const client = new QueryClient();
-  const onPageChange = vi.fn();
-  const getRows = vi.mocked(getBacklinksRows);
-  getRows
-    .mockResolvedValueOnce(block(2, 201))
-    .mockResolvedValueOnce(block(2, 201))
-    .mockResolvedValueOnce(block(1, 202))
-    .mockResolvedValueOnce(block(1, 200));
-  const other = renderTable(client, 5, 50, vi.fn(), "other.org");
-  await other.rowsQuery.refetch();
-  const table = renderTable(client, 5, 50, onPageChange);
-  await table.rowsQuery.refetch();
-  await expect(table.fetchAllTabRows(controls)).rejects.toBeInstanceOf(
-    ExportConsistencyError,
-  );
-  expect(onPageChange).not.toHaveBeenCalled();
+it.each([200, 202])(
+  "rejects a first block reporting %i instead of the displayed 201, then reconciles on explicit refresh",
+  async (firstTotal) => {
+    const client = new QueryClient();
+    const onPageChange = vi.fn();
+    const getRows = vi.mocked(getBacklinksRows);
+    getRows
+      .mockResolvedValueOnce(block(2, 201))
+      .mockResolvedValueOnce(block(2, 201))
+      .mockResolvedValueOnce(block(1, firstTotal));
+    const other = renderTable(client, 5, 50, vi.fn(), "other.org");
+    await other.rowsQuery.refetch();
+    await renderTable(client, 5, 50).rowsQuery.refetch();
+    const table = renderTable(client, 5, 50, onPageChange);
+    expect(table.rowsQuery.data?.rows[0].domainFrom).toBe("source200.org");
+    await expect(table.fetchAllTabRows(controls)).rejects.toBeInstanceOf(
+      ExportConsistencyError,
+    );
+    expect(onPageChange).not.toHaveBeenCalled();
+    expect(getRows).toHaveBeenCalledTimes(3);
 
-  const fresh = await table.fetchAllTabRows({ ...controls, refresh: true });
-  expect(fresh.backlinks).toHaveLength(200);
-  expect(onPageChange).toHaveBeenCalledExactlyOnceWith(4);
-  const last = renderTable(client, 4, 50);
-  expect(last.rowsQuery.data?.rows.at(-1)?.domainFrom).toBe("source199.org");
-  expect(last.rowsQuery.data?.hasMore).toBe(false);
-  expect(renderTable(client, 5, 50).rowsQuery.data).toBeUndefined();
-  expect(
-    renderTable(client, 5, 50, vi.fn(), "other.org").rowsQuery.data?.totalCount,
-  ).toBe(201);
-  expect(await last.fetchAllTabRows(controls)).toEqual(fresh);
-  expect(getRows).toHaveBeenCalledTimes(4);
-});
+    getRows.mockResolvedValueOnce(block(1, 200));
+    const fresh = await table.fetchAllTabRows({ ...controls, refresh: true });
+    expect(fresh.backlinks).toHaveLength(200);
+    expect(onPageChange).toHaveBeenCalledExactlyOnceWith(4);
+    const last = renderTable(client, 4, 50);
+    expect(last.rowsQuery.data?.rows.at(-1)?.domainFrom).toBe("source199.org");
+    expect(last.rowsQuery.data?.hasMore).toBe(false);
+    expect(renderTable(client, 5, 50).rowsQuery.data).toBeUndefined();
+    expect(
+      renderTable(client, 5, 50, vi.fn(), "other.org").rowsQuery.data
+        ?.totalCount,
+    ).toBe(201);
+    expect(await last.fetchAllTabRows(controls)).toEqual(fresh);
+    expect(getRows).toHaveBeenCalledTimes(4);
+  },
+);
 
 it.each([
   [150, 3],

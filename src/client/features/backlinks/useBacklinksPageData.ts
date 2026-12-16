@@ -284,7 +284,14 @@ export function useBacklinksPageData({
   async function fetchAllTabRows(
     controls: ExportControls,
   ): Promise<BacklinksTabRows> {
-    const options = { ...controls, pageSize: BLOCK_SIZE };
+    const options = {
+      ...controls,
+      pageSize: BLOCK_SIZE,
+      // A shorter first block can end the export before it reaches the visible page.
+      expectedTotal: controls.refresh
+        ? undefined
+        : activeTabQuery.data?.totalCount,
+    };
     async function getBlock<T>(query: {
       queryKey: QueryKey;
       queryFn: () => Promise<T>;

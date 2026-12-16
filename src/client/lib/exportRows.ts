@@ -21,12 +21,13 @@ export async function fetchAllExportRows<T>(
   ) => Promise<{ rows: T[]; hasMore: boolean; totalCount?: number | null }>,
   options?: ExportControls & {
     pageSize: number;
+    expectedTotal?: number | null;
     rowKey?: (row: T) => string | null | undefined;
   },
 ) {
   const rows: T[] = [];
   const seen = new Set<string>();
-  let expected: number | undefined;
+  let expected = options?.expectedTotal ?? undefined;
   for (let page = 1; ; page++) {
     options?.signal.throwIfAborted();
     const result = await fetchPage(page);
