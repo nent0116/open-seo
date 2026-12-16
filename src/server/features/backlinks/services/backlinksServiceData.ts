@@ -168,23 +168,38 @@ export async function profileBacklinksOverview(
   return { overview };
 }
 
+const cachedCursor = z.object({ searchAfterToken: z.string().min(1) });
+
 export async function profileBacklinksRowsPage(
   cache: BacklinksCache,
-  cacheKey: string,
+  pageKey: (page: number) => Promise<string>,
   input: BacklinksRowsPageServiceInput,
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
-): Promise<BacklinksRowsPageResult & { searchAfterToken?: string }> {
-  if (!input.refresh) {
-    const cached = backlinksRowsPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) return cached.data;
+): Promise<BacklinksRowsPageResult> {
+  const cacheKey = await pageKey(input.page);
+  const cached = backlinksRowsPageResultSchema.safeParse(
+    await cache.get(cacheKey),
+  );
+  if (cached.success) {
+    return cached.data;
   }
 
-  const dataforseo = createDataforseoClient(billingCustomer);
+  // Only trust a cursor stored for the preceding page of this exact query.
+  // Direct page jumps and older cache entries can still use numbered offsets.
   const offset = (input.page - 1) * input.pageSize;
-
+  const previous =
+    input.page > 1
+      ? cachedCursor.safeParse(await cache.get(await pageKey(input.page - 1)))
+      : undefined;
+  const searchAfterToken = previous?.data?.searchAfterToken;
+  if (!searchAfterToken && offset > 20_000) {
+    throw new AppError(
+      "INTERNAL_ERROR",
+      "Missing backlink cursor beyond the provider offset limit",
+    );
+  }
+  const dataforseo = createDataforseoClient(billingCustomer);
   const target = normalizeBacklinksTarget(input.target, { scope: input.scope });
   const scopeFilter = buildBacklinksScopeFilter("url_to", target);
   const userFilters = buildBacklinksRowsApiFilters(input.filters);
@@ -201,9 +216,7 @@ export async function profileBacklinksRowsPage(
     target: target.apiTarget,
     includeSubdomains: target.includeSubdomains,
     limit: input.pageSize,
-    ...(input.refresh && (input.page === 1 || input.searchAfterToken)
-      ? { searchAfterToken: input.searchAfterToken }
-      : { offset }),
+    ...(searchAfterToken ? { searchAfterToken } : { offset }),
     orderBy: buildBacklinksRowsOrderBy(input.sortField, input.sortOrder),
     filters: filters.length > 0 ? filters : undefined,
     mode: input.mode,
@@ -214,14 +227,20 @@ export async function profileBacklinksRowsPage(
     rows: mapBacklinksRows(response.items),
     totalCount: response.totalCount,
   });
-  // A cursor is not part of the normal page cache key. Never cache a
-  // cursor response under a caller-supplied page number.
-  if (!input.refresh || !input.searchAfterToken) {
-    await cacheValue(cache, cacheKey, result, BACKLINKS_TAB_TTL_SECONDS);
+  if (
+    result.hasMore &&
+    searchAfterToken &&
+    searchAfterToken === response.searchAfterToken
+  ) {
+    throw new AppError("INTERNAL_ERROR", "Repeated backlink cursor");
   }
-  return input.refresh && response.searchAfterToken
-    ? { ...result, searchAfterToken: response.searchAfterToken }
-    : result;
+  await cacheValue(
+    cache,
+    cacheKey,
+    { ...result, searchAfterToken: response.searchAfterToken },
+    BACKLINKS_TAB_TTL_SECONDS,
+  );
+  return result;
 }
 
 export async function profileReferringDomainsPage(
@@ -231,11 +250,11 @@ export async function profileReferringDomainsPage(
   billingCustomer: BillingCustomerContext,
   spamOptions?: BacklinksSpamFilterOptions,
 ): Promise<ReferringDomainsPageResult> {
-  if (!input.refresh) {
-    const cached = referringDomainsPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) return cached.data;
+  const cached = referringDomainsPageResultSchema.safeParse(
+    await cache.get(cacheKey),
+  );
+  if (cached.success) {
+    return cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);
@@ -278,11 +297,9 @@ export async function profileTopPagesPage(
   input: TopPagesPageServiceInput,
   billingCustomer: BillingCustomerContext,
 ): Promise<TopPagesPageResult> {
-  if (!input.refresh) {
-    const cached = topPagesPageResultSchema.safeParse(
-      await cache.get(cacheKey),
-    );
-    if (cached.success) return cached.data;
+  const cached = topPagesPageResultSchema.safeParse(await cache.get(cacheKey));
+  if (cached.success) {
+    return cached.data;
   }
 
   const dataforseo = createDataforseoClient(billingCustomer);

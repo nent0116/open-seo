@@ -61,16 +61,17 @@ function createBacklinksService(cache: BacklinksCache = defaultCache) {
       billingCustomer: BillingCustomerContext,
       options?: BacklinksSpamFilterOptions,
     ) {
-      const cacheKey = await buildPageCacheKey(
-        "backlinks:rows-page:v2",
-        input,
-        billingCustomer,
-        options,
-      );
+      const pageKey = (page: number) =>
+        buildPageCacheKey(
+          "backlinks:rows-page:v2",
+          { ...input, page },
+          billingCustomer,
+          options,
+        );
 
       return profileBacklinksRowsPage(
         cache,
-        cacheKey,
+        pageKey,
         input,
         billingCustomer,
         options,

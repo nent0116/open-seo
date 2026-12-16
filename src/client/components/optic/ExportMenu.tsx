@@ -83,7 +83,7 @@ export function ExportMenu({
         {onExportAllCsv ? (
           <>
             <DropdownMenuGroup>
-              <DropdownMenuLabel>全件を再取得（API利用あり）</DropdownMenuLabel>
+              <DropdownMenuLabel>全件（未取得分のみAPI利用）</DropdownMenuLabel>
               <DropdownMenuItem onClick={onExportAllCsv}>
                 <DownloadSimpleIcon aria-hidden />
                 {FORMATS.csv.label}

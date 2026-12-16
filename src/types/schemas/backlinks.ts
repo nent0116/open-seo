@@ -160,7 +160,6 @@ export const BACKLINKS_DEFAULT_SORT = {
 >;
 
 const backlinksPageRequestBase = backlinksLookupSchema.extend({
-  refresh: z.boolean().optional(),
   projectId: z.string().min(1),
   page: z.number().int().positive().default(1),
   pageSize: z
@@ -174,7 +173,6 @@ const backlinksPageRequestBase = backlinksLookupSchema.extend({
 });
 
 export const backlinksRowsPageRequestSchema = backlinksPageRequestBase.extend({
-  searchAfterToken: z.string().min(1).optional(),
   hideSpam: z.boolean().optional(),
   sortField: backlinksRowsSortFieldSchema.default(
     BACKLINKS_DEFAULT_SORT.backlinks.field,

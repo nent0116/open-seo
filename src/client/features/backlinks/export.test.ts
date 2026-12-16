@@ -128,11 +128,10 @@ describe("fetchBacklinkExportRows", () => {
     onProgress: () => {},
   };
 
-  it("continues past the provider offset limit using each previous token", async () => {
+  it("collects all rows beyond the provider offset limit", async () => {
     const totalCount = 20201;
     const rows = await fetchBacklinkExportRows(
-      async (page, token) => {
-        expect(token).toBe(page === 1 ? undefined : String(page - 1));
+      async (page) => {
         const start = (page - 1) * 200;
         return {
           rows: Array.from(
@@ -141,7 +140,6 @@ describe("fetchBacklinkExportRows", () => {
           ),
           totalCount,
           hasMore: start + 200 < totalCount,
-          searchAfterToken: String(page),
         };
       },
       "one_per_domain",
@@ -163,29 +161,10 @@ describe("fetchBacklinkExportRows", () => {
           ],
           totalCount: 2,
           hasMore: page === 1,
-          searchAfterToken: "next",
         }),
         "as_is",
         options,
       ),
     ).rejects.toThrow("ページ間でデータが重複");
   });
-
-  it.each([undefined, "stuck"])(
-    "stops on a missing or repeated cursor (%s)",
-    async (token) => {
-      await expect(
-        fetchBacklinkExportRows(
-          async (page) => ({
-            rows: [makeBacklinkRow({ domainFrom: `source${page}.org` })],
-            totalCount: 3,
-            hasMore: page < 3,
-            searchAfterToken: token,
-          }),
-          "one_per_domain",
-          options,
-        ),
-      ).rejects.toThrow("被リンクの続きを取得できません");
-    },
-  );
 });
