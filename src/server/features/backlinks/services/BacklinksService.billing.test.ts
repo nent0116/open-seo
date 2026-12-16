@@ -249,7 +249,9 @@ it("keeps cursor pages separate from the numbered page cache", async () => {
     billingCustomer,
   );
   expect(exported.searchAfterToken).toBe("next");
-  expect(backlinksRowsMock.mock.calls[0][0].searchAfterToken).toBe("previous");
+  expect(backlinksRowsMock.mock.calls[0][0]).toMatchObject({
+    searchAfterToken: "previous",
+  });
   expect(backlinksRowsMock.mock.calls[0][0]).not.toHaveProperty("offset");
   const table = await service.profileBacklinksPage(input, billingCustomer);
   expect(table.rows[0].domainFrom).toBe("table.org");
