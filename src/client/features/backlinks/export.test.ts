@@ -149,16 +149,29 @@ describe("fetchBacklinkExportRows", () => {
     expect(rows.at(-1)?.domainFrom).toBe("source20200.org");
   });
 
-  it("rejects a repeated source page even if the representative link changed", async () => {
+  it.each([{ urlTo: "https://target.org/other" }, { anchor: "another link" }])(
+    "keeps distinct links from one source across pages: %o",
+    async (change) => {
+      const rows = [makeBacklinkRow(), makeBacklinkRow(change)];
+      await expect(
+        fetchBacklinkExportRows(
+          async (page) => ({
+            rows: rows.slice(page - 1, page),
+            totalCount: 2,
+            hasMore: page === 1,
+          }),
+          "as_is",
+          options,
+        ),
+      ).resolves.toEqual(rows);
+    },
+  );
+
+  it("rejects the same link across pages even when its rank changes", async () => {
     await expect(
       fetchBacklinkExportRows(
         async (page) => ({
-          rows: [
-            makeBacklinkRow({
-              urlTo: `https://target.org/${page}`,
-              anchor: String(page),
-            }),
-          ],
+          rows: [makeBacklinkRow({ rank: page })],
           totalCount: 2,
           hasMore: page === 1,
         }),
