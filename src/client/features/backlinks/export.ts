@@ -20,9 +20,11 @@ export function fetchBacklinkExportRows(
 ) {
   return fetchAllExportRows(fetchPage, {
     ...options,
-    // DataForSEO returns one representative link per source page in as_is mode.
+    // Match the table: one source page can link to multiple targets or anchors.
     rowKey: (row) =>
-      mode === "one_per_domain" ? row.domainFrom?.toLowerCase() : row.urlFrom,
+      mode === "one_per_domain"
+        ? row.domainFrom?.toLowerCase()
+        : row.urlFrom && JSON.stringify([row.urlFrom, row.urlTo, row.anchor]),
   });
 }
 
